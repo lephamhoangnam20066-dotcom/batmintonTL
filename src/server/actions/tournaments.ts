@@ -5,7 +5,7 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 import { assertUser } from "../auth/guards";
 import { failFrom, idString, parseForm, runAction, type ActionState } from "./helpers";
-import { cancelTournament, createTournament, publishTournament, registerTeam, reportResult, reviewTeam, startTournament, updateTournament, withdrawTeam } from "../services/tournaments";
+import { cancelTournament, createTournament, payTeamFeeDemo, publishTournament, registerTeam, reportResult, reviewTeam, setTeamFeeReceived, startTournament, updateTournament, withdrawTeam } from "../services/tournaments";
 
 const refresh = (id?: string) => { revalidatePath("/tournaments"); revalidatePath("/account/tournaments"); if (id) revalidatePath(`/tournaments/${id}`); };
 const blank = (v: unknown) => (v === "" ? undefined : v);
@@ -65,4 +65,12 @@ export async function reportResultAction(_p: ActionState, fd: FormData): Promise
   const parsed = parseForm(z.object({ id: idString, matchId: idString, winnerTeamId: z.string().uuid("Hãy chọn đội thắng"), scoreText: z.preprocess(blank, z.string().trim().max(40, "Tỷ số tối đa 40 ký tự").optional()) }), fd);
   if (!parsed.ok) return parsed.state;
   return runAction(fd, async () => { await reportResult(await assertUser(), parsed.data.matchId, { winnerTeamId: parsed.data.winnerTeamId, scoreText: parsed.data.scoreText }); refresh(parsed.data.id); return "Đã ghi kết quả."; });
+}
+
+export async function payTeamFeeAction(_p: ActionState, fd: FormData): Promise<ActionState> {
+  return runAction(fd, async () => { await payTeamFeeDemo(await assertUser(), idString.parse(fd.get("teamId"))); refresh(idString.parse(fd.get("id"))); return "Đã đóng lệ phí (giả lập — không có tiền thật)."; });
+}
+
+export async function setTeamFeeReceivedAction(_p: ActionState, fd: FormData): Promise<ActionState> {
+  return runAction(fd, async () => { const received = fd.get("received") === "1"; await setTeamFeeReceived(await assertUser(), idString.parse(fd.get("teamId")), received); refresh(idString.parse(fd.get("id"))); return received ? "Đã xác nhận nhận lệ phí." : "Đã hoàn tác xác nhận."; });
 }

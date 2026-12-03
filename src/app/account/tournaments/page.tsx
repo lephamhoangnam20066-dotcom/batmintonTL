@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { requireUser } from "@/server/auth/guards";
 import { canOrganize, listMyTournaments } from "@/server/services/tournaments";
 import { formatDateVi } from "@/lib/time";
-import { STATUS_LABEL, TEAM_LABEL } from "@/lib/tournament-labels";
+import { FEE_LABEL, STATUS_LABEL, TEAM_LABEL } from "@/lib/tournament-labels";
 
 export const metadata: Metadata = { title: "Giải đấu của tôi" };
 export const dynamic = "force-dynamic";
@@ -23,7 +23,7 @@ export default async function MyTournaments() {
             <ul className="space-y-2">{teams.map((t) => (
               <li key={t.id}><Card className="flex flex-wrap items-center justify-between gap-3 p-4">
                 <div className="min-w-0"><Link href={`/tournaments/${t.tournament.id}`} className="font-semibold text-primary hover:underline">{t.tournament.name}</Link><p className="text-sm text-muted-foreground">Đội “{t.name}” · bắt đầu {formatDateVi(t.tournament.startDate)}</p></div>
-                <div className="flex gap-2"><Badge tone={TEAM_LABEL[t.status][1]}>{TEAM_LABEL[t.status][0]}</Badge><Badge tone={STATUS_LABEL[t.tournament.status][1]}>{STATUS_LABEL[t.tournament.status][0]}</Badge></div>
+                <div className="flex flex-wrap gap-2"><Badge tone={TEAM_LABEL[t.status][1]}>{TEAM_LABEL[t.status][0]}</Badge>{t.feeStatus !== "NOT_REQUIRED" && <Badge tone={FEE_LABEL[t.feeStatus][1]}>{FEE_LABEL[t.feeStatus][0]}</Badge>}<Badge tone={STATUS_LABEL[t.tournament.status][1]}>{STATUS_LABEL[t.tournament.status][0]}</Badge></div>
               </Card></li>
             ))}</ul>
           )}

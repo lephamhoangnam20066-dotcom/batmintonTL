@@ -48,7 +48,7 @@ export default async function OwnerReports({ searchParams }: { searchParams: Pro
         <StatCard label="Công suất sân" value={fmtPct(r.occupancy.ratio === null ? null : Math.round(r.occupancy.ratio * 1000) / 10)} hint={`${Math.round(r.occupancy.bookedMinutes / 60).toLocaleString("vi-VN")} / ${Math.round(r.occupancy.capacityMinutes / 60).toLocaleString("vi-VN")} giờ sân`} icon={<Gauge className="size-5" />} />
         <StatCard label="Tỷ lệ hủy" value={fmtPct(r.rates.cancel)} trend={trend(k.cancelled, p.cancelled, false)} hint={`${k.cancelled} hủy · ${k.rejected} từ chối · ${k.expired} hết hạn`} icon={<XCircle className="size-5" />} />
         <StatCard label="Tỷ lệ vắng mặt" value={fmtPct(r.rates.noShow)} hint={`${k.noShow} lượt không đến`} icon={<UserX className="size-5" />} />
-        <StatCard label="Tiền khuyến mãi đã giảm" value={formatVND(k.discounts)} hint={k.refunded ? `Đã hoàn khách ${formatVND(k.refunded)}` : "Chưa hoàn tiền kỳ này"} icon={<Receipt className="size-5" />} />
+        <StatCard label="Tiền khuyến mãi đã giảm" value={formatVND(k.discounts)} hint={[k.platformFunded ? `${formatVND(k.platformFunded)} do nền tảng chịu (nền tảng bù cho bạn → doanh thu quy đổi ${formatVND(k.revenue + k.platformFunded)})` : "", k.refunded ? `Đã hoàn khách ${formatVND(k.refunded)}` : "Chưa hoàn tiền kỳ này"].filter(Boolean).join(" · ")} icon={<Receipt className="size-5" />} />
       </div>
 
       <div className="grid gap-6">

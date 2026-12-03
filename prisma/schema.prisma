@@ -307,6 +307,23 @@ enum TournamentTeamStatus {
   @@map("tournament_team_status")
 }
 
+/// Lệ phí giải đấu là MÔ PHỎNG: không có tiền thật đi qua nền tảng. UNPAID → PAID khi đội trưởng bấm "thanh toán giả lập"
+/// hoặc ban tổ chức xác nhận đã nhận (chuyển khoản/tiền mặt ngoài hệ thống).
+enum TournamentFeeStatus {
+  NOT_REQUIRED
+  UNPAID
+  PAID
+
+  @@map("tournament_fee_status")
+}
+
+enum TournamentFeeMethod {
+  DEMO_GATEWAY
+  ORGANIZER_CONFIRMED
+
+  @@map("tournament_fee_method")
+}
+
 enum TournamentMatchStatus {
   PENDING // chờ đội thắng của các trận trước
   READY // đã đủ hai đội, chờ nhập kết quả
@@ -853,15 +870,16 @@ model Booking {
   note         String?
 
   // Tiền (VND, số nguyên)
-  subtotalAmount    Int     @map("subtotal_amount")
-  discountAmount    Int     @default(0) @map("discount_amount")
-  totalAmount       Int     @map("total_amount")
-  paidAmount        Int     @default(0) @map("paid_amount")
-  refundedAmount    Int     @default(0) @map("refunded_amount")
-  promotionId       String? @map("promotion_id") @db.Uuid
-  promotionCode     String? @map("promotion_code") // snapshot
-  platformFeeBps    Int     @default(0) @map("platform_fee_bps") // snapshot phí nền tảng (basis points)
-  platformFeeAmount Int     @default(0) @map("platform_fee_amount")
+  subtotalAmount               Int     @map("subtotal_amount")
+  discountAmount               Int     @default(0) @map("discount_amount")
+  platformFundedDiscountAmount Int     @default(0) @map("platform_funded_discount_amount") // phần giảm giá do NỀN TẢNG chịu (mã phạm vi PLATFORM, gồm mã đổi điểm) — nền tảng bù cho chủ sân; chụp lại lúc đặt
+  totalAmount                  Int     @map("total_amount")
+  paidAmount                   Int     @default(0) @map("paid_amount")
+  refundedAmount               Int     @default(0) @map("refunded_amount")
+  promotionId                  String? @map("promotion_id") @db.Uuid
+  promotionCode                String? @map("promotion_code") // snapshot
+  platformFeeBps               Int     @default(0) @map("platform_fee_bps") // snapshot phí nền tảng (basis points)
+  platformFeeAmount            Int     @default(0) @map("platform_fee_amount")
 
   // Vòng đời
   confirmedAt     DateTime?  @map("confirmed_at") @db.Timestamptz(3)
@@ -1372,6 +1390,10 @@ model TournamentTeam {
   name         String
   partnerName  String?              @map("partner_name") // người đánh cùng (đôi) — chỉ là tên, không cần có tài khoản
   status       TournamentTeamStatus @default(PENDING)
+  feeAmount    Int                  @default(0) @map("fee_amount") // lệ phí tại lúc đăng ký (chụp lại: ban tổ chức đổi lệ phí sau đó không ảnh hưởng)
+  feeStatus    TournamentFeeStatus  @default(NOT_REQUIRED) @map("fee_status")
+  feeMethod    TournamentFeeMethod? @map("fee_method")
+  feePaidAt    DateTime?            @map("fee_paid_at") @db.Timestamptz(3)
   createdAt    DateTime             @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt    DateTime             @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
 

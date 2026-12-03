@@ -47,7 +47,7 @@ describe("kpis — đếm theo trạng thái và doanh thu", () => {
   it("đúng từng con số dựng tay; chỉ tính đơn hoàn thành vào doanh thu, đơn đã đặt vào 'dự kiến'", async () => {
     expect(await kpis([v1.venue.id], range7)).toEqual({
       total: 7, completed: 2, cancelled: 1, rejected: 0, expired: 1, noShow: 1, upcoming: 2,
-      revenue: 250_000, expected: 200_000, discounts: 0, platformFee: 0, refunded: 0,
+      revenue: 250_000, expected: 200_000, discounts: 0, platformFunded: 0, platformFee: 0, refunded: 0,
     });
   });
   it("CÔ LẬP THEO PHẠM VI: mỗi chủ sân chỉ thấy cơ sở của mình; null = toàn hệ thống; [] = không có gì", async () => {

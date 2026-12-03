@@ -1,6 +1,6 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { asUser, db, makeOwner, makeUser, makeVenue, resetDb } from "../helpers/db";
-import { cancelTournament, createTournament, getTournament, listMyTournaments, listPublicTournaments, publishTournament, registerTeam, reportResult, reviewTeam, startTournament, TOURNAMENT_LIMITS, updateTournament, withdrawTeam, type TournamentInput } from "@/server/services/tournaments";
+import { cancelTournament, createTournament, getTournament, listMyTournaments, listPublicTournaments, payTeamFeeDemo, publishTournament, registerTeam, reportResult, reviewTeam, setTeamFeeReceived, startTournament, TOURNAMENT_LIMITS, updateTournament, withdrawTeam, type TournamentInput } from "@/server/services/tournaments";
 import { AppError } from "@/server/errors";
 import { addDaysToDateStr, todayInTz } from "@/lib/time";
 
@@ -538,5 +538,168 @@ describe("ràng buộc ở DB (chống dữ liệu sai dù mã ứng dụng có 
     const m = (await matchesOf(t.id))[0]!;
     expect([m.teamAId === a.id || m.teamBId === a.id]).toEqual([false]);
     expect(await db.tournamentMatch.count({ where: { tournamentId: t.id } })).toBe(1);
+  });
+});
+
+describe("lệ phí (MÔ PHỎNG — không có tiền thật)", () => {
+  const prevDemo = process.env.PAYMENT_DEMO_ENABLED;
+  beforeEach(() => { process.env.PAYMENT_DEMO_ENABLED = "true"; });
+  afterEach(() => { if (prevDemo === undefined) delete process.env.PAYMENT_DEMO_ENABLED; else process.env.PAYMENT_DEMO_ENABLED = prevDemo; });
+  const teamRow = (id: string) => db.tournamentTeam.findUniqueOrThrow({ where: { id } });
+  const rejects = async (p: Promise<unknown>) => (await p.then(() => null, (e: Error) => e)) !== null;
+
+  it("đăng ký giải có lệ phí → UNPAID kèm số tiền chụp lại; giải miễn phí → NOT_REQUIRED; đổi lệ phí giải sau đó không đổi đội cũ", async () => {
+    const { org } = await organizer();
+    const t = await openTournament(org, { entryFee: 200_000 });
+    const [a] = await teamsOf(org, t.id, 1, false);
+    expect(await teamRow(a!.id)).toMatchObject({ feeAmount: 200_000, feeStatus: "UNPAID", feeMethod: null, feePaidAt: null });
+    await updateTournament(org, t.id, base({ entryFee: 300_000 }));
+    const late = await registerTeam(await person("Muộn"), t.id, { name: "Đội muộn" });
+    expect(await teamRow(a!.id)).toMatchObject({ feeAmount: 200_000, feeStatus: "UNPAID" });
+    expect(await teamRow(late.id)).toMatchObject({ feeAmount: 300_000, feeStatus: "UNPAID" });
+    const free = await openTournament(org, { entryFee: 0, name: "Giải miễn phí" });
+    const f = await registerTeam(await person("F"), free.id, { name: "Đội F" });
+    expect(await teamRow(f.id)).toMatchObject({ feeAmount: 0, feeStatus: "NOT_REQUIRED" });
+  });
+
+  it("đội trưởng đóng qua cổng giả lập: PAID + DEMO_GATEWAY + thời điểm; báo ban tổ chức, ghi nhật ký (đánh dấu mô phỏng)", async () => {
+    const { org } = await organizer();
+    const t = await openTournament(org);
+    const [a] = await teamsOf(org, t.id, 1, false);
+    await payTeamFeeDemo(a!.cap, a!.id);
+    const row = await teamRow(a!.id);
+    expect(row).toMatchObject({ feeStatus: "PAID", feeMethod: "DEMO_GATEWAY" });
+    expect(row.feePaidAt).toBeInstanceOf(Date);
+    const n = await notifs(org.id, "tournament.fee_paid");
+    expect(n).toHaveLength(1);
+    expect(n[0]).toMatchObject({ category: "PAYMENT" });
+    expect(n[0]!.body).toMatch(/không có tiền thật/);
+    const audit = await db.auditLog.findMany({ where: { action: "tournament.fee.demo_pay", entityId: a!.id } });
+    expect(audit).toHaveLength(1);
+    expect(audit[0]!.after).toMatchObject({ amount: 200_000, simulated: true });
+  });
+
+  it("từ chối đóng: đã đóng rồi, người khác, cổng giả lập tắt, giải miễn phí, đội đã rút, giải đã kết thúc", async () => {
+    const { org } = await organizer();
+    const t = await openTournament(org);
+    const [a, b] = await teamsOf(org, t.id, 2, false);
+    await payTeamFeeDemo(a!.cap, a!.id);
+    expect((await failure(payTeamFeeDemo(a!.cap, a!.id)))?.code).toBe("CONFLICT");
+    expect((await failure(payTeamFeeDemo(a!.cap, b!.id)))?.code).toBe("NOT_FOUND"); // đội của người khác
+    expect((await failure(payTeamFeeDemo(org, b!.id)))?.code).toBe("NOT_FOUND"); // ban tổ chức không đóng thay đội
+    process.env.PAYMENT_DEMO_ENABLED = "false";
+    expect((await failure(payTeamFeeDemo(b!.cap, b!.id)))?.code).toBe("INVALID_STATE");
+    process.env.PAYMENT_DEMO_ENABLED = "true";
+    await withdrawTeam(b!.cap, b!.id);
+    expect((await failure(payTeamFeeDemo(b!.cap, b!.id)))?.code).toBe("INVALID_STATE");
+    expect((await teamRow(b!.id)).feeStatus).toBe("UNPAID");
+    const free = await openTournament(org, { entryFee: 0, name: "Miễn phí" });
+    const f = await registerTeam(await person("F"), free.id, { name: "Đội F" });
+    expect((await failure(payTeamFeeDemo(await asUser((await teamRow(f.id)).captainId), f.id)))?.message).toMatch(/không thu lệ phí/);
+    const t2 = await openTournament(org, { name: "Giải hai" });
+    const [c] = await teamsOf(org, t2.id, 1, false);
+    await cancelTournament(org, t2.id);
+    expect((await failure(payTeamFeeDemo(c!.cap, c!.id)))?.code).toBe("INVALID_STATE");
+  });
+
+  it("đồng thời: bấm đóng nhiều lần cùng lúc chỉ ghi nhận một lần (một thông báo, một dòng nhật ký)", async () => {
+    const { org } = await organizer();
+    const t = await openTournament(org);
+    const [a] = await teamsOf(org, t.id, 1, false);
+    const results = await Promise.all(Array.from({ length: 5 }, () => failure(payTeamFeeDemo(a!.cap, a!.id))));
+    expect(results.filter((e) => e === null)).toHaveLength(1);
+    expect(await notifs(org.id, "tournament.fee_paid")).toHaveLength(1);
+    expect(await db.auditLog.count({ where: { action: "tournament.fee.demo_pay", entityId: a!.id } })).toBe(1);
+  });
+
+  it("ban tổ chức xác nhận đã thu: PAID + ORGANIZER_CONFIRMED, báo đội trưởng; hoàn tác được; không hoàn tác được khoản đóng giả lập", async () => {
+    const { org } = await organizer();
+    const t = await openTournament(org);
+    const [a, b] = await teamsOf(org, t.id, 2, false);
+    await setTeamFeeReceived(org, a!.id, true);
+    expect(await teamRow(a!.id)).toMatchObject({ feeStatus: "PAID", feeMethod: "ORGANIZER_CONFIRMED" });
+    expect(await notifs(a!.cap.id, "tournament.fee_confirmed")).toHaveLength(1);
+    expect((await failure(setTeamFeeReceived(org, a!.id, true)))?.code).toBe("INVALID_STATE"); // đã đóng rồi
+    await setTeamFeeReceived(org, a!.id, false);
+    expect(await teamRow(a!.id)).toMatchObject({ feeStatus: "UNPAID", feeMethod: null, feePaidAt: null });
+    expect((await failure(setTeamFeeReceived(org, a!.id, false)))?.code).toBe("INVALID_STATE"); // chưa đóng thì không hoàn tác
+    await payTeamFeeDemo(b!.cap, b!.id);
+    expect((await failure(setTeamFeeReceived(org, b!.id, false)))?.code).toBe("INVALID_STATE"); // khoản giả lập của đội: ban tổ chức không đụng vào
+    expect((await teamRow(b!.id)).feeStatus).toBe("PAID");
+    expect(await db.auditLog.count({ where: { action: { in: ["tournament.fee.confirm", "tournament.fee.revert"] } } })).toBe(2);
+  });
+
+  it("ban tổ chức không xác nhận lệ phí cho đội đã rút hoặc bị từ chối", async () => {
+    const { org } = await organizer();
+    const t = await openTournament(org);
+    const [a, b] = await teamsOf(org, t.id, 2, false);
+    await withdrawTeam(a!.cap, a!.id);
+    await reviewTeam(org, b!.id, false);
+    for (const x of [a!, b!]) expect((await failure(setTeamFeeReceived(org, x.id, true)))?.code, x.name).toBe("INVALID_STATE");
+    expect(await db.tournamentTeam.count({ where: { tournamentId: t.id, feeStatus: "PAID" } })).toBe(0);
+  });
+
+  it("chỉ ban tổ chức của giải mới xác nhận lệ phí (đội trưởng, chủ sân khác, khách đều NOT_FOUND)", async () => {
+    const { org } = await organizer();
+    const other = (await organizer()).org;
+    const t = await openTournament(org);
+    const [a] = await teamsOf(org, t.id, 1, false);
+    for (const who of [a!.cap, other, await person("Khách")]) expect((await failure(setTeamFeeReceived(who, a!.id, true)))?.code, who.id).toBe("NOT_FOUND");
+    expect((await teamRow(a!.id)).feeStatus).toBe("UNPAID");
+  });
+
+  it("lệ phí không chặn việc duyệt/bốc thăm: đội chưa đóng vẫn được duyệt và thi đấu", async () => {
+    const { org } = await organizer();
+    const t = await openTournament(org);
+    await teamsOf(org, t.id, 2, true); // duyệt cả hai khi chưa ai đóng
+    await startTournament(org, t.id, fixedRand);
+    expect((await db.tournament.findUniqueOrThrow({ where: { id: t.id } })).status).toBe("ONGOING");
+    expect(await db.tournamentTeam.count({ where: { tournamentId: t.id, feeStatus: "UNPAID" } })).toBe(2);
+  });
+
+  it("đang thi đấu vẫn đóng/xác nhận được; giải kết thúc thì không", async () => {
+    const { org } = await organizer();
+    const t = await openTournament(org);
+    const [a, b] = await teamsOf(org, t.id, 2, true);
+    await startTournament(org, t.id, fixedRand);
+    await payTeamFeeDemo(a!.cap, a!.id);
+    await setTeamFeeReceived(org, b!.id, true);
+    const m = (await matchesOf(t.id))[0]!;
+    await reportResult(org, m.id, { winnerTeamId: a!.id });
+    expect((await db.tournament.findUniqueOrThrow({ where: { id: t.id } })).status).toBe("FINISHED");
+    expect((await failure(setTeamFeeReceived(org, b!.id, false)))?.code).toBe("INVALID_STATE");
+  });
+
+  it("hiển thị: lệ phí chỉ ban tổ chức và chính đội trưởng thấy; tổng kết chỉ ban tổ chức; đội đã rút không tính", async () => {
+    const { org } = await organizer();
+    const t = await openTournament(org);
+    const [a, b, c] = await teamsOf(org, t.id, 3, true);
+    await payTeamFeeDemo(a!.cap, a!.id);
+    await withdrawTeam(c!.cap, c!.id);
+    const asOrg = (await getTournament(t.id, org))!;
+    expect(asOrg.feeSummary).toEqual({ paid: 1, unpaid: 1, paidAmount: 200_000 });
+    expect(asOrg.teams.find((x) => x.id === a!.id)!.fee).toMatchObject({ status: "PAID", amount: 200_000, method: "DEMO_GATEWAY" });
+    const asB = (await getTournament(t.id, b!.cap))!;
+    expect(asB.feeSummary).toBeNull();
+    expect(asB.teams.find((x) => x.id === b!.id)!.fee).toMatchObject({ status: "UNPAID" });
+    expect(asB.teams.filter((x) => x.id !== b!.id).every((x) => x.fee === null)).toBe(true); // không thấy lệ phí đội khác
+    expect(asB.myTeam).toMatchObject({ feeStatus: "UNPAID", feeAmount: 200_000 });
+    const anon = (await getTournament(t.id, null))!;
+    expect(anon.feeSummary).toBeNull();
+    expect(anon.teams.every((x) => x.fee === null)).toBe(true);
+    expect((await listMyTournaments(a!.cap.id)).teams[0]!.feeStatus).toBe("PAID");
+  });
+
+  it("DB giữ nhất quán dù ghi trực tiếp: PAID phải có thời điểm + phương thức; NOT_REQUIRED phải là 0₫; số tiền trong khoảng", async () => {
+    const { org } = await organizer();
+    const t = await openTournament(org);
+    const [a] = await teamsOf(org, t.id, 1, false);
+    const bad = (data: Record<string, unknown>) => rejects(db.tournamentTeam.update({ where: { id: a!.id }, data }));
+    expect(await bad({ feeStatus: "PAID" })).toBe(true);
+    expect(await bad({ feeStatus: "PAID", feePaidAt: new Date() })).toBe(true);
+    expect(await bad({ feeStatus: "NOT_REQUIRED" })).toBe(true); // còn 200.000₫
+    expect(await bad({ feeMethod: "DEMO_GATEWAY", feePaidAt: new Date() })).toBe(true); // chưa đóng (UNPAID) mà lại có dấu vết đã đóng
+    expect(await bad({ feeAmount: -1 })).toBe(true);
+    expect(await bad({ feeAmount: 10_000_001 })).toBe(true);
   });
 });

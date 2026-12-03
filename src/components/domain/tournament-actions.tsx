@@ -4,7 +4,7 @@ import * as React from "react";
 import { ActionButton, ActionForm, FFInput, FFSelect, FFTextarea } from "@/components/ui/action-form";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogTrigger } from "@/components/ui/overlay";
-import { cancelTournamentAction, createTournamentAction, publishTournamentAction, registerTeamAction, reportResultAction, reviewTeamAction, startTournamentAction, updateTournamentAction, withdrawTeamAction } from "@/server/actions/tournaments";
+import { cancelTournamentAction, createTournamentAction, publishTournamentAction, registerTeamAction, reportResultAction, payTeamFeeAction, reviewTeamAction, setTeamFeeReceivedAction, startTournamentAction, updateTournamentAction, withdrawTeamAction } from "@/server/actions/tournaments";
 
 export interface TournamentDefaults { id?: string; name?: string; description?: string | null; startDate?: string; endDate?: string; entryFee?: number; maxTeams?: number; venueId?: string | null }
 
@@ -67,6 +67,16 @@ export function RegisterTeamForm({ id }: { id: string }) {
 
 export const WithdrawButton = ({ id, teamId }: { id: string; teamId: string }) =>
   <ActionButton action={withdrawTeamAction} fields={{ id, teamId }} confirm="Rút đội khỏi giải này?" variant="outline" size="md">Rút đội</ActionButton>;
+
+/** Đội trưởng đóng lệ phí qua cổng GIẢ LẬP — chỉ đổi trạng thái, không có tiền thật. */
+export const PayFeeButton = ({ id, teamId, amount }: { id: string; teamId: string; amount: string }) =>
+  <ActionButton action={payTeamFeeAction} fields={{ id, teamId }} confirm={`Đóng lệ phí ${amount} qua cổng GIẢ LẬP? Không có tiền thật bị trừ.`} variant="outline">Đóng lệ phí (giả lập)</ActionButton>;
+
+/** Ban tổ chức xác nhận đã nhận lệ phí ngoài hệ thống; hoàn tác được khoản do chính mình xác nhận. */
+export function FeeReceivedButton({ id, teamId, paid, canRevert }: { id: string; teamId: string; paid: boolean; canRevert: boolean }) {
+  if (!paid) return <ActionButton action={setTeamFeeReceivedAction} fields={{ id, teamId, received: "1" }} variant="outline">Xác nhận đã thu</ActionButton>;
+  return canRevert ? <ActionButton action={setTeamFeeReceivedAction} fields={{ id, teamId, received: "0" }} confirm="Hoàn tác xác nhận đã thu lệ phí của đội này?" variant="ghost">Hoàn tác thu</ActionButton> : null;
+}
 
 export function ReviewButtons({ id, teamId, status }: { id: string; teamId: string; status: string }) {
   return (

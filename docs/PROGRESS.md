@@ -1,21 +1,21 @@
 # Tiến độ dự án
 
-Cập nhật lần cuối: 2026-12-03 (sau GĐ12 + các việc bổ sung, gồm nhóm bạn và giải đấu — xem “TRẠNG THÁI TOÀN DỰ ÁN” ngay dưới). Quy tắc: chỉ chuyển giai đoạn khi giai đoạn trước **ổn định** (test đạt, chạy được).
+Cập nhật lần cuối: 2026-12-03 (sau GĐ12 + các việc bổ sung, gồm nhóm bạn, giải đấu, lệ phí giải đấu mô phỏng, bù trừ mã nền tảng, dọn ESLint — xem “TRẠNG THÁI TOÀN DỰ ÁN” ngay dưới). Quy tắc: chỉ chuyển giai đoạn khi giai đoạn trước **ổn định** (test đạt, chạy được).
 
 ## TRẠNG THÁI TOÀN DỰ ÁN (2026-12-03) — ĐỌC ĐẦU TIÊN
 
-**Mã nguồn:** GitHub `lephamhoangnam20066-dotcom/batmintonTL`. Nhánh làm việc `feat/series-reschedule-banners-storage-ai-budget` (chưa mở PR; `main` còn ở bản khởi tạo `bf4654c`). Mọi hạng mục ở nhóm ✅ bên dưới đều nằm trên nhánh này.
+**Mã nguồn:** GitHub `lephamhoangnam20066-dotcom/batmintonTL`. Nhánh làm việc `feat/series-reschedule-banners-storage-ai-budget`, được gộp vào `main` qua PR #1 (xem lịch sử git để biết commit gộp). Mọi hạng mục ở nhóm ✅ bên dưới đều nằm trên `main` sau khi gộp.
 
-**Kiểm chứng gần nhất (trên cùng một bản mã):** `tsc --noEmit` sạch · **744/744** test đơn vị + tích hợp (40 file) · 48/48 ca ràng buộc SQL · **e2e 72/72 (15 file)** (chạy một mình trên bản build mới) · `next build` thành công · diễn tập production cục bộ (chạy ở `62ef73b`, trước các tính năng nhóm bạn/giải đấu).
+**Kiểm chứng gần nhất (trên cùng một bản mã):** `tsc --noEmit` sạch · **`eslint .` 0 lỗi / 0 cảnh báo** · **761/761** test đơn vị + tích hợp (41 file) · 48/48 ca ràng buộc SQL · **e2e 72/72 (15 file)** (chạy một mình trên bản build mới) · `next build` thành công · diễn tập production cục bộ (chạy ở `62ef73b`, trước các tính năng nhóm bạn/giải đấu).
 
 ### ✅ Xong và đã kiểm chứng (GĐ1–12 + bổ sung)
 Phân tích · kiến trúc · DB (EXCLUDE chống đặt trùng) · auth/RBAC/rate limit/nhật ký bất biến · quản lý cơ sở/sân/giá · tìm kiếm + đặt sân + xử lý đơn 2 phía · thanh toán (chuyển khoản + cổng GIẢ LẬP) + hoàn tiền + khuyến mãi · dashboard/báo cáo/CSV · thông báo, đánh giá, tin nhắn, hỗ trợ, trận đấu cộng đồng, CMS · trợ lý AI (công cụ chỉ-đọc + chế độ demo) · bảo mật/CSP/axe · tài liệu triển khai.
-**Bổ sung sau GĐ12:** đặt định kỳ hàng tuần · đổi giờ (BR-21) · banner trang chủ · driver lưu ảnh S3 (kiểm bằng máy chủ S3 giả có chữ ký SigV4) · hạn mức chi tiêu AI + nhật ký `[ai-usage]` + bộ chạy thử `test:live-ai` · `npm run check:env` · **đổi điểm thưởng** · **nhóm bạn + lời mời trận** · **giải đấu loại trực tiếp** (ba mục cuối mô tả ngay dưới).
+**Bổ sung sau GĐ12:** đặt định kỳ hàng tuần · đổi giờ (BR-21) · banner trang chủ · driver lưu ảnh S3 (kiểm bằng máy chủ S3 giả có chữ ký SigV4) · hạn mức chi tiêu AI + nhật ký `[ai-usage]` + bộ chạy thử `test:live-ai` · `npm run check:env` · **đổi điểm thưởng** · **nhóm bạn + lời mời trận** · **giải đấu loại trực tiếp** · **lệ phí giải đấu (MÔ PHỎNG)** · **bù trừ mã giảm giá của nền tảng trong báo cáo** (các mục này mô tả ngay dưới).
 
 #### Đổi điểm thưởng lấy mã giảm giá
 - Migration `20261204000000_loyalty_redeem_vouchers`; `src/lib/loyalty.ts`, `src/server/services/loyalty.ts`, `src/server/actions/loyalty.ts`, UI `redeem-points.tsx` + `/account/promotions`. **18 test tích hợp, 11/11 đột biến bị bắt, 1 e2e.**
 - Thiết kế: điểm → mã **cá nhân, dùng một lần**, phạm vi PLATFORM (`issued_to_user_id`, `is_public=false`, `usage_limit_total=1`, CHECK `promotions_personal_shape`); sổ cái `loyalty_transactions` loại REDEEM (điểm âm, có `promotion_id`); khóa `FOR UPDATE` trên hồ sơ khách. Tích 1 điểm/10.000₫ đơn hoàn thành; đổi 1 điểm = 200₫ (~2%); mã sống 60 ngày (hết hạn không hoàn điểm; hủy đơn thì mã được nhả qua `releasePromotion`); tối đa 3 mã chưa dùng, 5 lần đổi/ngày, đơn tối thiểu = 2× giá trị mã.
-- **Vấn đề mở (cần chủ dự án quyết):** ai chịu chi phí giảm giá PLATFORM (docs/01 hàng 28) — chủ sân hay nền tảng; hệ thống chưa có luồng đối soát.
+- **Đã chốt (xem mục “Chi phí mã nền tảng” bên dưới):** giảm giá từ mã PLATFORM (kể cả mã đổi điểm) do **nền tảng chịu**; chủ sân vẫn nhận đủ doanh thu niêm yết.
 
 #### Nhóm bạn + lời mời vào trận
 - Migration `20261205000000_groups_invitations_tournaments` (cùng với giải đấu; không lệch schema). `src/server/services/groups.ts`, `match-invitations.ts`; UI `/account/groups`, `/account/groups/[id]`, `/account/groups/join/[code]`, bảng mời trên trang trận và vùng “Lời mời đang chờ” ở `/account/matches`.
@@ -27,25 +27,41 @@ Phân tích · kiến trúc · DB (EXCLUDE chống đặt trùng) · auth/RBAC/r
 - `src/lib/bracket.ts` (thuật toán thuần: xếp hạt giống chuẩn, suất miễn đấu cho hạt giống cao, đội thắng vào ô chẵn→A/lẻ→B), `src/server/services/tournaments.ts`, `src/server/actions/tournaments.ts`; UI `/tournaments` (công khai), `/tournaments/[id]`, `/tournaments/new`, `/account/tournaments`.
 - **Ban tổ chức** = chủ sân **đã được duyệt** hoặc ADMIN/SUPER_ADMIN. Vòng đời `DRAFT → OPEN → ONGOING → FINISHED` (hủy được từ DRAFT/OPEN/ONGOING bởi ban tổ chức hoặc admin). Giải nháp ẩn với người khác (404). Đội: tên 2–40 ký tự, **trùng tên không phân biệt hoa/thường/dấu** thì bị từ chối (cả ở ứng dụng lẫn chỉ mục DB); một đội trưởng chỉ có một đội còn hiệu lực trong một giải; ban tổ chức không đăng ký đội vào giải của mình; tối đa 32 đội; khóa `FOR UPDATE` dòng giải nên không vượt số đội tối đa khi nhiều người đăng ký cùng lúc. Bắt đầu cần ≥ 2 đội đã duyệt (đội còn chờ duyệt lúc đó bị từ chối tự động và được báo), **bốc thăm ngẫu nhiên** (hàm ngẫu nhiên tiêm được để test), dựng toàn bộ sơ đồ ngay. Nhập kết quả: đội thắng phải thuộc trận; trận miễn đấu không nhập được; sửa kết quả chỉ được khi trận kế tiếp **chưa** xong; trận chung kết xong → giải `FINISHED`. Giới hạn: 5 giải chưa kết thúc/ban tổ chức, 10 lần tạo/ngày, 20 lần đăng ký/ngày.
 - Kiểm chứng: **11 test đơn vị** thuật toán + **36 test tích hợp** + **2 e2e** (tạo nháp → công bố, người khác không tổ chức được; 4 đội đăng ký → duyệt → bốc thăm → nhập 3 trận → nhà vô địch, người xem công khai không có nút nhập) có axe. Đột biến: **23/23 bị bắt** (quyền tổ chức, khóa dòng giải, trần số đội, tên đội trùng, bốc thăm, đội miễn đấu đi tiếp, chặn sửa khi trận kế đã xong, đội thắng phải thuộc trận, chuyển `FINISHED`, ẩn giải nháp/đội chưa duyệt, thuật toán sơ đồ…) — lần đầu 3 mutant sống sót/bị bỏ qua (nhập kết quả trận miễn đấu sai lý do, kiểm tra cơ sở của mình, đáp án bốc thăm), đã bổ sung assertion rồi đều bị bắt.
-- **Giới hạn đã biết:** chỉ loại trực tiếp một lượt (không vòng tròn/bảng đấu/tranh hạng ba); **lệ phí chỉ để hiển thị — nền tảng không thu hộ**; bốc thăm ngẫu nhiên (chưa xếp hạt giống theo trình độ); không có lịch giờ/sân cho từng trận; đội đơn/đôi chỉ là tên (không liên kết tài khoản đồng đội).
+- **Giới hạn đã biết:** chỉ loại trực tiếp một lượt (không vòng tròn/bảng đấu/tranh hạng ba); **lệ phí chỉ là MÔ PHỎNG — không có tiền thật đi qua hệ thống** (xem mục dưới); bốc thăm ngẫu nhiên (chưa xếp hạt giống theo trình độ); không có lịch giờ/sân cho từng trận; đội đơn/đôi chỉ là tên (không liên kết tài khoản đồng đội).
+
+#### Lệ phí giải đấu — MÔ PHỎNG (không thu tiền thật)
+- Quyết định của chủ dự án: lệ phí chỉ “cho có”, **không thu thật**. Migration `20261206000000_tournament_team_fee`: mỗi đội có `fee_amount` (chụp từ lệ phí giải lúc đăng ký — đổi lệ phí sau không ảnh hưởng đội cũ), `fee_status` (`NOT_REQUIRED`/`UNPAID`/`PAID`), `fee_method` (`DEMO_GATEWAY`/`ORGANIZER_CONFIRMED`), `fee_paid_at`; 3 CHECK ở DB (khoảng 0–10 triệu, “miễn phí ⇔ số tiền 0”, “đã đóng ⇔ có thời điểm và phương thức”). Dữ liệu cũ được backfill từ lệ phí của giải.
+- Hai đường ghi nhận (`payTeamFeeDemo`, `setTeamFeeReceived` trong `services/tournaments.ts`): (1) đội trưởng bấm “Thanh toán (giả lập)” — **chỉ khi `PAYMENT_DEMO_ENABLED=true`**, giống cổng giả lập của đặt sân; (2) ban tổ chức bấm “Xác nhận đã thu” / “Hoàn tác thu” (chỉ hoàn tác được loại do ban tổ chức xác nhận, không xóa được bản ghi cổng giả lập). Trạng thái chuyển bằng `UPDATE … WHERE fee_status = …` có điều kiện (bấm đúp/đồng thời chỉ một lần thắng) + khóa dòng; ghi nhật ký `tournament.fee.demo_pay|confirm|revert` (kèm `simulated: true`) và gửi thông báo cho bên kia. **Lệ phí không chặn duyệt đội hay bắt đầu giải.**
+- Hiển thị: giải ghi rõ “MÔ PHỎNG: không có tiền thật đi qua hệ thống (chỉ ghi nhận đã đóng/chưa đóng)”; chỉ ban tổ chức và chính đội trưởng thấy tình trạng đóng phí (người xem công khai không thấy); ban tổ chức thấy tổng hợp “đã đóng/chưa đóng/số tiền ghi nhận”.
+- Kiểm chứng: **12 test tích hợp mới** (quyền, đồng thời, tính hiển thị, CHECK DB, đội rút/bị từ chối) + các bước lệ phí trong e2e giải đấu. Đột biến: 17 mutant, 14 bị bắt ngay, 1 sống sót → bổ sung assertion rồi bị bắt, 2 là mutant tương đương (không đổi hành vi, đã ghi chú) — tức mọi mutant có tác động đều bị bắt.
+
+#### Chi phí mã nền tảng (PLATFORM) — nền tảng chịu, chỉ ghi nhận trong báo cáo
+- Quyết định (không còn là vấn đề mở): **giảm giá từ khuyến mãi phạm vi PLATFORM (gồm mã đổi điểm) do nền tảng chịu**; khuyến mãi OWNER do chủ sân chịu. Chủ sân không bị trừ doanh thu vì mã nền tảng. Không có luồng chuyển tiền thật — “nền tảng phải bù” chỉ là **số liệu đối soát trong báo cáo**.
+- Migration `20261207000000_platform_funded_discount`: `bookings.platform_funded_discount_amount` (mặc định 0; backfill từ các đơn dùng mã PLATFORM; CHECK `0 ≤ giá trị ≤ discount_amount`). Đặt sân ghi phần giảm do nền tảng chịu tại thời điểm tạo đơn (`promo.scope === "PLATFORM"`).
+- Hiển thị: KPI `platformFunded` (chỉ tính đơn `COMPLETED`); trang quản trị: ghi chú + biểu đồ “Nền tảng phải bù cho chủ sân” theo từng chủ sân + gợi ý ở dashboard; báo cáo chủ sân: thẻ giảm giá hiển thị phần nền tảng bù và doanh thu quy đổi.
+- Kiểm chứng: **6 test tích hợp** (`platform-subsidy.test.ts`: phân loại PLATFORM/OWNER, chỉ tính đơn hoàn thành, theo khoảng ngày, cô lập phạm vi, CHECK DB) + đột biến **9/9 bị bắt**.
+
+#### Dọn nợ kỹ thuật (ESLint)
+- 16 lỗi + 4 cảnh báo → **0/0**, không đổi hành vi: `Date.now()` trong trang server → hàm `nowMs()` (`lib/time.ts`); `<a>` nội bộ → `<Link>`; các `setState` đồng bộ trong `useEffect` được thay bằng trạng thái dẫn xuất (xem trước giá ở `booking-form.tsx` dùng khóa yêu cầu để suy ra `busy`; `availability-picker.tsx` đặt lại lựa chọn khi đổi ngày bằng so sánh khóa lúc render; `theme-locale.tsx` dùng `useSyncExternalStore`; `chat-widget.tsx` khôi phục hội thoại ở bước khởi tạo state; `notification-bell.tsx` hoãn lần tải đầu bằng `setTimeout`), cùng vài biến/ghi chú thừa và kiểu `any` trong test.
+- **Dockerfile/compose không được thêm:** môi trường này có CLI docker nhưng không có daemon nên không build thử được; không đưa vào một tệp chưa từng chạy.
 
 ### ❌ Chưa làm
 | Việc | Ghi chú |
 |---|---|
 | Đăng nhập MXH, OTP SĐT, thông báo đẩy | Cần dịch vụ ngoài |
 | VNPay/MoMo thật · SMTP thật · bucket S3 thật · Docker | Chưa thử với dịch vụ thật (docs/05) |
-| Nợ kỹ thuật | 16 lỗi ESLint có sẵn từ trước (không chặn build); CSP còn `unsafe-inline`; `npm audit` 3 mục mức cao trong chuỗi Prisma (chỉ công cụ build); trình đọc màn hình thật; tải lớn; tiếng Anh cho trang quản trị |
+| Nợ kỹ thuật | CSP còn `unsafe-inline`; `npm audit` 3 mục mức cao trong chuỗi Prisma (chỉ công cụ build); trình đọc màn hình thật; tải lớn; tiếng Anh cho trang quản trị |
 
 ### ⛔ Bị chặn vì cần thứ chỉ chủ dự án có
 1. **Chạy trợ lý AI với khóa thật:** thêm `ANTHROPIC_API_KEY` làm **biến môi trường** của môi trường `batmintonTL` (hệ thống không cho lưu khóa host Anthropic dạng “Network secret”) + đặt **Spend limit** ở Anthropic Console, rồi mở phiên mới và chạy `LIVE_AI=1 npm run test:live-ai` (có chốt chi phí 0,50 USD).
 2. **Triển khai Vercel + Neon thật:** cần token Vercel/Neon (đã bị từ chối một lần — không xin lại), hoặc tự làm theo `docs/05` + `npm run check:env`. Lưu ý gói Hobby có thể từ chối cron `*/5` trong `vercel.json`.
-3. **Quyết định cho chủ dự án:** mở PR từ nhánh tính năng vào `main`? ai chịu chi phí mã đổi điểm? lệ phí giải đấu có muốn thu qua nền tảng không?
+3. **Không còn quyết định treo.** Đã chốt: gộp PR vào `main`; nền tảng chịu chi phí mã PLATFORM/đổi điểm (chỉ ghi nhận trong báo cáo); lệ phí giải đấu là mô phỏng. Muốn thu lệ phí thật thì phải tích hợp VNPay/MoMo thật (cùng mục “Chưa làm”).
 
 ### Cách tiếp tục
 ```bash
 service postgresql start                       # nếu container vừa khởi động lại
 cd /home/user/smart-badminton && git checkout feat/series-reschedule-banners-storage-ai-budget
-npx tsc --noEmit && PGPASSWORD=sbb_dev_password npx vitest run tests/unit tests/integration   # 744 test
+npx tsc --noEmit && PGPASSWORD=sbb_dev_password npx vitest run tests/unit tests/integration   # 761 test
 pkill -f next-server; rm -rf .next && npx next build                                          # BẮT BUỘC build mới trước e2e
 PGPASSWORD=sbb_dev_password npx vitest run --config vitest.e2e.config.ts                       # e2e — CHẠY MỘT MÌNH
 ```
@@ -123,7 +139,7 @@ Thông báo & tùy chọn (`/account/notifications`; đơn/thanh toán không t�
 service postgresql start                      # nếu container vừa khởi động lại
 cd /home/user/smart-badminton
 npx tsc --noEmit
-PGPASSWORD=sbb_dev_password npx vitest run tests/unit tests/integration     # 744 test (hiện tại)
+PGPASSWORD=sbb_dev_password npx vitest run tests/unit tests/integration     # 761 test (hiện tại)
 PGPASSWORD=sbb_dev_password npm run test:db                                   # 48 ca SQL
 pkill -f next-server; rm -rf .next && npx next build
 pkill -f next-server; PGPASSWORD=sbb_dev_password npx vitest run --config vitest.e2e.config.ts   # e2e 72 test (~5 phút) — CHẠY MỘT MÌNH, không chạy lệnh nặng khác song song

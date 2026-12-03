@@ -272,7 +272,7 @@ export async function placeBooking(tx: Tx, p: PlaceParams): Promise<CreatedBooki
     data: {
       code, customerId: p.customerId, venueId: venue.id, seriesId: p.seriesId ?? null, status, paymentStatus: "UNPAID", paymentMethod: method, source: p.ownerMode ? "OWNER_MANUAL" : "WEB",
       startAt: win.startAt, endAt: win.endAt, contactName, contactPhone, contactEmail: input.contactEmail?.trim().toLowerCase() || p.fallback.email || null, note: input.note?.trim() || null,
-      subtotalAmount: subtotal, discountAmount: discount, totalAmount: total, promotionId: promo?.promotionId ?? null, promotionCode: promo?.code ?? null,
+      subtotalAmount: subtotal, discountAmount: discount, platformFundedDiscountAmount: promo?.scope === "PLATFORM" ? discount : 0, totalAmount: total, promotionId: promo?.promotionId ?? null, promotionCode: promo?.code ?? null,
       platformFeeBps: await commissionBps(tx, venue.ownerProfileId), confirmedAt: status === "CONFIRMED" ? now : null,
       details: {
         create: [

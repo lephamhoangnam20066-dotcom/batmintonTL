@@ -241,6 +241,19 @@ enum TournamentTeamStatus {
   WITHDRAWN
 }
 
+/// Lệ phí giải đấu là MÔ PHỎNG: không có tiền thật đi qua nền tảng. UNPAID → PAID khi đội trưởng bấm "thanh toán giả lập"
+/// hoặc ban tổ chức xác nhận đã nhận (chuyển khoản/tiền mặt ngoài hệ thống).
+enum TournamentFeeStatus {
+  NOT_REQUIRED
+  UNPAID
+  PAID
+}
+
+enum TournamentFeeMethod {
+  DEMO_GATEWAY
+  ORGANIZER_CONFIRMED
+}
+
 enum TournamentMatchStatus {
   PENDING // chờ đội thắng của các trận trước
   READY // đã đủ hai đội, chờ nhập kết quả
@@ -779,6 +792,7 @@ model Booking {
   // Tiền (VND, số nguyên)
   subtotalAmount    Int
   discountAmount    Int     @default(0)
+  platformFundedDiscountAmount Int @default(0) // phần giảm giá do NỀN TẢNG chịu (mã phạm vi PLATFORM, gồm mã đổi điểm) — nền tảng bù cho chủ sân; chụp lại lúc đặt
   totalAmount       Int
   paidAmount        Int     @default(0)
   refundedAmount    Int     @default(0)
@@ -1296,6 +1310,10 @@ model TournamentTeam {
   name          String
   partnerName   String? // người đánh cùng (đôi) — chỉ là tên, không cần có tài khoản
   status        TournamentTeamStatus @default(PENDING)
+  feeAmount     Int                  @default(0) // lệ phí tại lúc đăng ký (chụp lại: ban tổ chức đổi lệ phí sau đó không ảnh hưởng)
+  feeStatus     TournamentFeeStatus  @default(NOT_REQUIRED)
+  feeMethod     TournamentFeeMethod?
+  feePaidAt     DateTime?
   createdAt     DateTime             @default(now())
   updatedAt     DateTime             @default(now()) @updatedAt
 

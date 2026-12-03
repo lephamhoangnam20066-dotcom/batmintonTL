@@ -26,7 +26,7 @@ export default async function AdminHome() {
     <>
       <PageHeader title="Tổng quan hệ thống" description="Toàn nền tảng — 30 ngày gần nhất." actions={<Link href="/admin/reports" className="text-sm font-semibold text-primary hover:underline">Báo cáo chi tiết →</Link>} />
       <div className="mb-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <StatCard label="Giá trị giao dịch (hoàn thành)" value={formatVND(r.kpis.revenue)} hint={r.kpis.platformFee ? `Phí nền tảng ghi nhận ${formatVND(r.kpis.platformFee)}` : "Đơn đã chơi xong trong kỳ"} icon={<Wallet className="size-5" />} />
+        <StatCard label="Giá trị giao dịch (hoàn thành)" value={formatVND(r.kpis.revenue)} hint={[r.kpis.platformFee ? `Phí nền tảng ghi nhận ${formatVND(r.kpis.platformFee)}` : "Đơn đã chơi xong trong kỳ", r.kpis.platformFunded ? `phải bù mã nền tảng ${formatVND(r.kpis.platformFunded)}` : ""].filter(Boolean).join(" · ")} icon={<Wallet className="size-5" />} />
         <StatCard label="Đơn đặt sân" value={r.kpis.total.toLocaleString("vi-VN")} hint={`${r.kpis.completed} hoàn thành · ${r.kpis.upcoming} sắp diễn ra`} icon={<CalendarCheck className="size-5" />} />
         <StatCard label="Tài khoản" value={r.users.total.toLocaleString("vi-VN")} hint={`+${r.users.fresh} mới trong kỳ · ${r.users.owners} chủ sân`} icon={<Users className="size-5" />} />
         <StatCard label="Cơ sở" value={`${r.venues.PUBLISHED ?? 0} công khai`} hint={`${r.venues.DRAFT ?? 0} nháp · ${r.venues.SUSPENDED ?? 0} bị khóa`} icon={<Building2 className="size-5" />} />

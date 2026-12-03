@@ -10,10 +10,13 @@ import { buildBracket, nextSlot, roundCount, roundLabel, shuffle } from "@/lib/b
 import { hasRole, type SessionUser } from "@/lib/session-types";
 import { addDaysToDateStr, isValidDateStr, todayInTz } from "@/lib/time";
 import { normalizeVN } from "@/lib/text";
+import { demoGatewayEnabled } from "./payments";
 
 /**
  * GIẢI ĐẤU LOẠI TRỰC TIẾP (một lần thua là bị loại).
- *  - Người tổ chức: chủ sân đã được duyệt hoặc quản trị viên. Lệ phí chỉ là THÔNG TIN — nền tảng không thu hộ/giữ tiền.
+ *  - Người tổ chức: chủ sân đã được duyệt hoặc quản trị viên.
+ *  - LỆ PHÍ LÀ MÔ PHỎNG: không có tiền thật đi qua nền tảng. Mỗi đội có trạng thái lệ phí (chưa đóng/đã đóng); đội trưởng bấm
+ *    "thanh toán giả lập" (chỉ khi cổng GIẢ LẬP bật) hoặc ban tổ chức xác nhận đã nhận tiền ngoài hệ thống. Không chặn duyệt/bốc thăm.
  *  - Vòng đời: DRAFT → OPEN (nhận đăng ký) → ONGOING (đã bốc thăm) → FINISHED; CANCELLED từ DRAFT/OPEN/ONGOING.
  *  - Đội đăng ký (do một người đứng tên) → ban tổ chức duyệt → "Bắt đầu" khóa danh sách, bốc thăm ngẫu nhiên, dựng sơ đồ.
  *  - Ban tổ chức nhập kết quả từng trận; đội thắng tự đi tiếp; xong trận chung kết → FINISHED.
@@ -128,7 +131,7 @@ export async function registerTeam(user: SessionUser, tournamentId: string, inpu
     const names = await tx.tournamentTeam.findMany({ where: { tournamentId, status: { in: ["PENDING", "APPROVED"] } }, select: { name: true } });
     if (names.some((x) => normalizeVN(x.name) === normalizeVN(name))) throw new AppError("CONFLICT", "Tên đội này đã có người dùng trong giải.");
     let team;
-    try { team = await tx.tournamentTeam.create({ data: { tournamentId, captainId: user.id, name, partnerName } }); } catch (e) {
+    try { team = await tx.tournamentTeam.create({ data: { tournamentId, captainId: user.id, name, partnerName, feeAmount: t.entryFee, feeStatus: t.entryFee > 0 ? "UNPAID" : "NOT_REQUIRED" } }); } catch (e) {
       if (isUniqueViolation(e)) throw new AppError("CONFLICT", JSON.stringify((e as { meta?: unknown }).meta ?? "").includes("tournament_teams_name_active_key") ? "Tên đội này đã có người dùng trong giải." : "Bạn đã đăng ký giải này rồi.");
       throw e;
     }
@@ -161,6 +164,44 @@ export async function reviewTeam(user: SessionUser, teamId: string, approve: boo
     const res = await tx.tournamentTeam.updateMany({ where: { id: teamId, status: approve ? "PENDING" : { in: ["PENDING", "APPROVED"] } }, data: { status: to } });
     if (res.count !== 1) throw new AppError("INVALID_STATE", approve ? "Chỉ duyệt được đội đang chờ." : "Đội này đã rút hoặc đã bị từ chối.");
     await notify({ userIds: [team.captainId], category: "MATCH", type: approve ? "tournament.team_approved" : "tournament.team_rejected", title: approve ? "Đội của bạn đã được duyệt" : "Đội của bạn không được nhận", body: `Đội “${team.name}” ${approve ? "đã được duyệt tham gia" : "bị từ chối khỏi"} “${team.tournament.name}”.`, href: `/tournaments/${team.tournamentId}` }, tx);
+  });
+}
+
+/* ------------------------------------------------------------ LỆ PHÍ (MÔ PHỎNG) ------------------------------------------------------------ */
+const FEE_OPEN_STATUSES = ["OPEN", "ONGOING"] as const;
+
+/** Đội trưởng "thanh toán" lệ phí qua cổng GIẢ LẬP: chỉ đổi trạng thái, KHÔNG có tiền thật. Cần PAYMENT_DEMO_ENABLED=true. */
+export async function payTeamFeeDemo(user: SessionUser, teamId: string) {
+  if (!demoGatewayEnabled()) throw new AppError("INVALID_STATE", "Cổng thanh toán giả lập đang tắt — hãy đóng lệ phí cho ban tổ chức để họ xác nhận.");
+  await db.$transaction(async (tx) => {
+    const team = await tx.tournamentTeam.findUnique({ where: { id: teamId }, include: { tournament: { select: { id: true, name: true, organizerId: true } } } });
+    if (!team || team.captainId !== user.id) throw new AppError("NOT_FOUND", "Không tìm thấy đội của bạn.");
+    await tx.$queryRaw`SELECT id FROM tournaments WHERE id = ${team.tournamentId}::uuid FOR UPDATE`;
+    const t = await tx.tournament.findUniqueOrThrow({ where: { id: team.tournamentId } });
+    if (!(FEE_OPEN_STATUSES as readonly string[]).includes(t.status)) throw new AppError("INVALID_STATE", "Giải không còn nhận lệ phí.");
+    const res = await tx.tournamentTeam.updateMany({ where: { id: teamId, feeStatus: "UNPAID", status: { in: ["PENDING", "APPROVED"] } }, data: { feeStatus: "PAID", feeMethod: "DEMO_GATEWAY", feePaidAt: new Date() } });
+    if (res.count !== 1) {
+      const cur = await tx.tournamentTeam.findUniqueOrThrow({ where: { id: teamId }, select: { feeStatus: true, status: true } });
+      throw new AppError(cur.feeStatus === "PAID" ? "CONFLICT" : "INVALID_STATE", cur.feeStatus === "PAID" ? "Đội đã đóng lệ phí rồi." : cur.feeStatus === "NOT_REQUIRED" ? "Giải này không thu lệ phí." : "Đội đã rút hoặc bị từ chối nên không đóng lệ phí được.");
+    }
+    await writeAudit({ actorId: user.id, actorSide: "CUSTOMER", action: "tournament.fee.demo_pay", entityType: "tournament_team", entityId: teamId, after: { amount: team.feeAmount, simulated: true } }, tx);
+    await notify({ userIds: [team.tournament.organizerId], category: "PAYMENT", type: "tournament.fee_paid", title: "Một đội đã đóng lệ phí (giả lập)", body: `Đội “${team.name}” đóng ${team.feeAmount.toLocaleString("vi-VN")}₫ cho “${team.tournament.name}” qua cổng giả lập — không có tiền thật.`, href: `/tournaments/${team.tournamentId}` }, tx);
+  });
+}
+
+/** Ban tổ chức xác nhận ĐÃ NHẬN lệ phí ngoài hệ thống (tiền mặt/chuyển khoản), hoặc hoàn tác xác nhận nhầm. Không đụng được vào khoản "giả lập" của đội. */
+export async function setTeamFeeReceived(user: SessionUser, teamId: string, received: boolean) {
+  await db.$transaction(async (tx) => {
+    const team = await tx.tournamentTeam.findUnique({ where: { id: teamId }, include: { tournament: { select: { id: true, name: true, organizerId: true } } } });
+    if (!team || team.tournament.organizerId !== user.id) throw new AppError("NOT_FOUND", "Không tìm thấy đội trong giải của bạn.");
+    const t = await lockOwn(tx, user, team.tournamentId);
+    if (!(FEE_OPEN_STATUSES as readonly string[]).includes(t.status)) throw new AppError("INVALID_STATE", "Giải không còn nhận lệ phí.");
+    const res = received
+      ? await tx.tournamentTeam.updateMany({ where: { id: teamId, feeStatus: "UNPAID", status: { in: ["PENDING", "APPROVED"] } }, data: { feeStatus: "PAID", feeMethod: "ORGANIZER_CONFIRMED", feePaidAt: new Date() } })
+      : await tx.tournamentTeam.updateMany({ where: { id: teamId, feeStatus: "PAID", feeMethod: "ORGANIZER_CONFIRMED" }, data: { feeStatus: "UNPAID", feeMethod: null, feePaidAt: null } });
+    if (res.count !== 1) throw new AppError("INVALID_STATE", received ? "Chỉ xác nhận được đội đang còn hiệu lực và chưa đóng lệ phí." : "Chỉ hoàn tác được khoản do chính bạn xác nhận.");
+    await writeAudit({ actorId: user.id, actorSide: side(user), action: received ? "tournament.fee.confirm" : "tournament.fee.revert", entityType: "tournament_team", entityId: teamId, after: { amount: team.feeAmount, simulated: true } }, tx);
+    if (received) await notify({ userIds: [team.captainId], category: "PAYMENT", type: "tournament.fee_confirmed", title: "Ban tổ chức đã xác nhận lệ phí", body: `Lệ phí đội “${team.name}” ở “${team.tournament.name}” đã được xác nhận.`, href: `/tournaments/${team.tournamentId}` }, tx);
   });
 }
 
@@ -262,16 +303,20 @@ export async function getTournament(id: string, viewer?: SessionUser | null) {
   if (t.status === "DRAFT" && !isOrganizer && !(viewer && isAdmin(viewer))) return null; // nháp chỉ ban tổ chức/admin thấy
   const myTeam = viewer ? t.teams.find((x) => x.captainId === viewer.id && (x.status === "PENDING" || x.status === "APPROVED")) ?? null : null;
   // Người ngoài chỉ thấy đội ĐÃ DUYỆT; ban tổ chức thấy cả đội chờ/bị từ chối/đã rút; đội của chính mình luôn thấy.
-  const teams = t.teams.filter((x) => isOrganizer || x.status === "APPROVED" || x.captainId === viewer?.id).map((x) => ({ id: x.id, name: x.name, partnerName: x.partnerName, status: x.status, captainName: isOrganizer || x.captainId === viewer?.id ? x.captain.fullName : null, isMine: x.captainId === viewer?.id }));
+  const teams = t.teams.filter((x) => isOrganizer || x.status === "APPROVED" || x.captainId === viewer?.id).map((x) => ({ id: x.id, name: x.name, partnerName: x.partnerName, status: x.status, captainName: isOrganizer || x.captainId === viewer?.id ? x.captain.fullName : null, isMine: x.captainId === viewer?.id,
+    // Lệ phí (mô phỏng) chỉ ban tổ chức và chính đội trưởng thấy
+    fee: x.feeStatus !== "NOT_REQUIRED" && (isOrganizer || x.captainId === viewer?.id) ? { status: x.feeStatus, amount: x.feeAmount, method: x.feeMethod } : null }));
   const totalRounds = t.matches.length ? roundCount((t.matches.filter((m) => m.round === 1).length) * 2) : 0;
   const rounds = Array.from({ length: totalRounds }, (_, i) => ({ round: i + 1, label: roundLabel(i + 1, totalRounds), matches: t.matches.filter((m) => m.round === i + 1) }));
   const final = t.matches.find((m) => m.round === totalRounds && m.status === "DONE");
   const champion = final?.winnerId ? (final.winnerId === final.teamA?.id ? final.teamA : final.teamB) : null;
   const slotsTaken = t.teams.filter((x) => x.status === "PENDING" || x.status === "APPROVED").length;
+  const live = t.teams.filter((x) => (x.status === "PENDING" || x.status === "APPROVED") && x.feeStatus !== "NOT_REQUIRED");
+  const feeSummary = isOrganizer ? { paid: live.filter((x) => x.feeStatus === "PAID").length, unpaid: live.filter((x) => x.feeStatus === "UNPAID").length, paidAmount: live.filter((x) => x.feeStatus === "PAID").reduce((a, x) => a + x.feeAmount, 0) } : null;
   return {
     id: t.id, name: t.name, description: t.description, status: t.status, startDate: t.startDate, endDate: t.endDate, entryFee: t.entryFee, maxTeams: t.maxTeams, organizer: t.organizer, venue: t.venue, venueId: t.venueId,
-    isOrganizer, isAdmin: !!viewer && isAdmin(viewer), teams, myTeam: myTeam ? { id: myTeam.id, name: myTeam.name, status: myTeam.status } : null,
-    approvedCount: t.teams.filter((x) => x.status === "APPROVED").length, slotsTaken, full: slotsTaken >= t.maxTeams, rounds, champion,
+    isOrganizer, isAdmin: !!viewer && isAdmin(viewer), teams, myTeam: myTeam ? { id: myTeam.id, name: myTeam.name, status: myTeam.status, feeStatus: myTeam.feeStatus, feeAmount: myTeam.feeAmount } : null,
+    approvedCount: t.teams.filter((x) => x.status === "APPROVED").length, feeSummary, slotsTaken, full: slotsTaken >= t.maxTeams, rounds, champion,
   };
 }
 
@@ -279,7 +324,7 @@ export async function getTournament(id: string, viewer?: SessionUser | null) {
 export async function listMyTournaments(userId: string) {
   const [organized, teams] = await Promise.all([
     db.tournament.findMany({ where: { organizerId: userId }, orderBy: { createdAt: "desc" }, take: 50, select: { id: true, name: true, status: true, startDate: true, maxTeams: true, _count: { select: { teams: { where: { status: { in: ["PENDING", "APPROVED"] } } } } } } }),
-    db.tournamentTeam.findMany({ where: { captainId: userId, status: { in: ["PENDING", "APPROVED"] } }, orderBy: { createdAt: "desc" }, take: 50, select: { id: true, name: true, status: true, tournament: { select: { id: true, name: true, status: true, startDate: true } } } }),
+    db.tournamentTeam.findMany({ where: { captainId: userId, status: { in: ["PENDING", "APPROVED"] } }, orderBy: { createdAt: "desc" }, take: 50, select: { id: true, name: true, status: true, feeStatus: true, tournament: { select: { id: true, name: true, status: true, startDate: true } } } }),
   ]);
   return { organized, teams };
 }

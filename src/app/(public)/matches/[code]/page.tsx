@@ -11,7 +11,7 @@ import { getCurrentUser } from "@/server/auth/session";
 import { getMatch, SKILLS } from "@/server/services/matches";
 import { listInviteOptions } from "@/server/services/match-invitations";
 import { formatVND } from "@/lib/money";
-import { formatDateVi, formatMinutes, utcToLocal } from "@/lib/time";
+import { formatDateVi, formatMinutes, nowMs, utcToLocal } from "@/lib/time";
 
 export const dynamic = "force-dynamic";
 export async function generateMetadata({ params }: { params: Promise<{ code: string }> }): Promise<Metadata> {
@@ -28,7 +28,7 @@ export default async function MatchDetail({ params, searchParams }: { params: Pr
   if (!m) notFound();
   const start = utcToLocal(m.startAt), end = utcToLocal(m.endAt);
   const [label, tone] = STATUS[m.status];
-  const started = m.startAt.getTime() <= Date.now();
+  const started = m.startAt.getTime() <= nowMs();
   const canJoin = m.status === "OPEN" && !started;
   const inviteGroups = user && m.isHost ? await listInviteOptions(user.id, m.code) : null;
   return (

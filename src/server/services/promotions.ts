@@ -20,7 +20,7 @@ export interface PromoContext {
   timezone: string;
   now?: Date;
 }
-export interface PromoEvaluation { promotionId: string; code: string; name: string; discount: number }
+export interface PromoEvaluation { promotionId: string; code: string; name: string; discount: number; /** Ai chịu chi phí giảm giá: mã PLATFORM do nền tảng chịu (bù cho chủ sân), mã OWNER do chủ sân chịu. */ scope: "PLATFORM" | "OWNER" }
 
 export const normalizePromoCode = (code: string) => code.trim().toUpperCase().replace(/\s+/g, "");
 
@@ -64,7 +64,7 @@ export async function evaluatePromotion(ctx: PromoContext, client: Pick<Tx, "pro
   if (p.maxDiscountAmount !== null) discount = Math.min(discount, p.maxDiscountAmount);
   discount = Math.min(discount, ctx.courtAmount); // không giảm quá tiền sân
   if (discount <= 0) throw new AppError("POLICY", "Mã này không giảm được cho đơn hiện tại.");
-  return { promotionId: p.id, code: p.code, name: p.name, discount };
+  return { promotionId: p.id, code: p.code, name: p.name, discount, scope: p.scope };
 }
 
 /** Khóa dòng mã (FOR UPDATE): các đơn đồng thời dùng cùng một mã được xử lý lần lượt trong phần còn lại của transaction. */

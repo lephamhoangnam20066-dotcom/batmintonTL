@@ -40,7 +40,7 @@ function readServices(fd: FormData): Array<{ serviceId: string; quantity: number
   return out;
 }
 
-export interface BookingActionState extends ActionState<{ alternatives?: Alternative[] }> {}
+export type BookingActionState = ActionState<{ alternatives?: Alternative[] }>;
 
 export async function createBookingAction(_p: BookingActionState, fd: FormData): Promise<BookingActionState> {
   const parsed = parseForm(bookingSchema, fd);

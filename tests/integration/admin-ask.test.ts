@@ -18,9 +18,12 @@ beforeEach(async () => {
   await insertBooking({ venueId: v1.venue.id, courtId: v1.courts[0]!.id, customerId: c.id, status: "CANCELLED", total: 100_000, startAt: localToUtc(d, 10 * 60), endAt: localToUtc(d, 11 * 60) });
 });
 
+// Yêu cầu gửi tới LLM được ghi lại để kiểm tra; hình dạng khác nhau theo từng kịch bản nên khai báo lỏng có chủ đích.
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type Req = Record<string, any>;
 const fake = (responses: Array<Record<string, unknown>>) => {
-  const calls: Array<Record<string, any>> = [];
-  const create = vi.fn(async (p: Record<string, any>) => { calls.push(JSON.parse(JSON.stringify(p))); const r = responses.shift(); if (!r) throw new Error("hết kịch bản"); if (r.__throw) throw r.__throw; return r; });
+  const calls: Req[] = [];
+  const create = vi.fn(async (p: Req) => { calls.push(JSON.parse(JSON.stringify(p))); const r = responses.shift(); if (!r) throw new Error("hết kịch bản"); if (r.__throw) throw r.__throw; return r; });
   return { client: { beta: { messages: { create } } } as unknown as LlmClient, calls, create };
 };
 const txt = (t: string) => ({ content: [{ type: "text", text: t }], stop_reason: "end_turn", usage: {} });

@@ -79,7 +79,7 @@ export async function registerCustomer(input: RegisterInput, meta: RequestMeta =
 export async function registerOwner(input: RegisterOwnerInput, currentUserId: string | null, meta: RequestMeta = {}): Promise<{ userId: string; created: boolean }> {
   await enforceRateLimit(`register-owner:ip:${meta.ip ?? "unknown"}`, 5, 3600, "đăng ký chủ sân");
 
-  let userId = currentUserId;
+  const userId = currentUserId;
   let passwordHash: string | undefined;
   if (!userId) {
     if (!input.fullName) throw new AppError("VALIDATION", "Vui lòng nhập họ tên.");

@@ -50,7 +50,13 @@ export function AvailabilityPicker({ slug, grid, minDuration, maxDuration, initi
   const valid = count >= minSlots;
   const href = sel && court ? `/venues/${slug}/book?court=${court.id}&date=${grid.date}&start=${formatMinutes(startMinute)}&dur=${count * slot}` : "#";
 
-  React.useEffect(() => { if (initialCourtId) setSel(null); }, [grid.date, initialCourtId]);
+  // Đổi ngày/sân gợi ý → bỏ lựa chọn cũ (so sánh khóa ngay khi render theo khuyến nghị của React, không dùng effect)
+  const resetKey = `${grid.date}|${initialCourtId ?? ""}`;
+  const [prevResetKey, setPrevResetKey] = React.useState(resetKey);
+  if (prevResetKey !== resetKey) {
+    setPrevResetKey(resetKey);
+    if (initialCourtId) setSel(null);
+  }
 
   if (grid.closed) return <p className="rounded-lg border border-dashed p-6 text-center text-muted-foreground">Cơ sở nghỉ vào ngày này. Hãy chọn ngày khác.</p>;
   const headers: number[] = [];

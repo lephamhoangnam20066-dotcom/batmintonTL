@@ -11,7 +11,6 @@ export const MAX_MESSAGE = 1000;
 
 /** Bỏ ký tự điều khiển (trừ xuống dòng/tab), gọn khoảng trắng đầu-cuối; chặn tin rỗng/quá dài. */
 export function cleanMessage(raw: string): string {
-  // eslint-disable-next-line no-control-regex
   const body = raw.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, "").replace(/\r\n/g, "\n").trim();
   if (body.length === 0) throw new AppError("VALIDATION", "Tin nhắn không được để trống.");
   if (body.length > MAX_MESSAGE) throw new AppError("VALIDATION", `Tin nhắn tối đa ${MAX_MESSAGE} ký tự.`);

@@ -568,7 +568,9 @@ async function main() {
 
   // Giải đấu mẫu: đang mở đăng ký (4 đội đã duyệt, 1 đội chờ duyệt) để trang /tournaments có dữ liệu
   const demoTournament = await prisma.tournament.create({ data: { organizerId: ownerUsers.owner1.id, venueId: vCG.id, name: "Giải Cầu Lông Mùa Đông Cầu Giấy", description: "Đánh đôi, loại trực tiếp. Mang theo vợt và tinh thần thể thao.", format: "SINGLE_ELIMINATION", startDate: new Date(`${addDaysToDateStr(TODAY, 10)}T00:00:00Z`), endDate: new Date(`${addDaysToDateStr(TODAY, 11)}T00:00:00Z`), entryFee: 200_000, maxTeams: 8, status: "OPEN" } });
-  await prisma.tournamentTeam.createMany({ data: [["Rồng Vàng", "APPROVED"], ["Cú Đêm", "APPROVED"], ["Gió Núi", "APPROVED"], ["Mặt Trời Mới", "APPROVED"], ["Hạt Giống", "PENDING"]].map(([name, status], i) => ({ tournamentId: demoTournament.id, captainId: c[i + 1]!.id, name: name!, partnerName: `Đồng đội ${i + 1}`, status: status as "APPROVED" | "PENDING" })) });
+  // Lệ phí là MÔ PHỎNG (không có tiền thật): hai đội đã đóng (một qua cổng giả lập, một do ban tổ chức xác nhận), ba đội chưa đóng
+  const feeOf = (i: number) => i === 0 ? { feeStatus: "PAID" as const, feeMethod: "DEMO_GATEWAY" as const, feePaidAt: new Date() } : i === 1 ? { feeStatus: "PAID" as const, feeMethod: "ORGANIZER_CONFIRMED" as const, feePaidAt: new Date() } : { feeStatus: "UNPAID" as const, feeMethod: null, feePaidAt: null };
+  await prisma.tournamentTeam.createMany({ data: [["Rồng Vàng", "APPROVED"], ["Cú Đêm", "APPROVED"], ["Gió Núi", "APPROVED"], ["Mặt Trời Mới", "APPROVED"], ["Hạt Giống", "PENDING"]].map(([name, status], i) => ({ tournamentId: demoTournament.id, captainId: c[i + 1]!.id, name: name!, partnerName: `Đồng đội ${i + 1}`, status: status as "APPROVED" | "PENDING", feeAmount: 200_000, ...feeOf(i) })) });
 
   await prisma.supportTicket.createMany({
     data: [

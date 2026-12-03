@@ -26,8 +26,6 @@ export const venueInfoSchema = z.object({
   rules: z.preprocess(blank, z.string().trim().max(3000).optional()),
 });
 
-const tierSchema = z.object({ hoursBefore: z.number().int().min(0).max(24 * 30), refundPercent: z.number().int().min(0).max(100) });
-
 export const venuePolicySchema = z
   .object({
     bookingMode: z.enum(["AUTO", "MANUAL"], { error: "Chọn cách xác nhận đơn" }),

@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { CalendarDays, MapPin, Trophy, Wallet } from "lucide-react";
-import { EditTournamentDialog, OrganizerButtons, RegisterTeamForm, ResultDialog, ReviewButtons, WithdrawButton } from "@/components/domain/tournament-actions";
+import { EditTournamentDialog, FeeReceivedButton, OrganizerButtons, PayFeeButton, RegisterTeamForm, ResultDialog, ReviewButtons, WithdrawButton } from "@/components/domain/tournament-actions";
 import { ShareButton } from "@/components/domain/share-button";
 import { Button } from "@/components/ui/button";
 import { Alert, Badge, Card, CardContent, CardHeader, CardTitle } from "@/components/ui/primitives";
@@ -10,7 +10,8 @@ import { getCurrentUser } from "@/server/auth/session";
 import { getTournament, organizerVenues } from "@/server/services/tournaments";
 import { formatVND } from "@/lib/money";
 import { formatDateVi, todayInTz } from "@/lib/time";
-import { STATUS_LABEL, TEAM_LABEL } from "@/lib/tournament-labels";
+import { FEE_LABEL, STATUS_LABEL, TEAM_LABEL } from "@/lib/tournament-labels";
+import { demoGatewayEnabled } from "@/server/services/payments";
 
 export const dynamic = "force-dynamic";
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }): Promise<Metadata> {
@@ -37,8 +38,9 @@ export default async function TournamentDetail({ params, searchParams }: { param
       <Card className="mb-6"><CardContent className="space-y-2 pt-5 text-sm">
         <p className="flex items-center gap-2"><CalendarDays className="size-4 text-primary" aria-hidden /><strong>{formatDateVi(t.startDate)}</strong>{ymd(t.endDate) !== ymd(t.startDate) && <> – <strong>{formatDateVi(t.endDate)}</strong></>}</p>
         {t.venue && <p className="flex items-center gap-2"><MapPin className="size-4 text-primary" aria-hidden /><Link href={`/venues/${t.venue.slug}`} className="font-semibold hover:underline">{t.venue.name}</Link></p>}
-        <p className="flex items-center gap-2"><Wallet className="size-4 text-primary" aria-hidden />{t.entryFee > 0 ? `Lệ phí ${formatVND(t.entryFee)}/đội — nộp trực tiếp cho ban tổ chức (hệ thống không thu hộ)` : "Miễn phí tham dự"}</p>
+        <p className="flex items-center gap-2"><Wallet className="size-4 text-primary" aria-hidden />{t.entryFee > 0 ? `Lệ phí ${formatVND(t.entryFee)}/đội — MÔ PHỎNG: không có tiền thật đi qua hệ thống (chỉ ghi nhận đã đóng/chưa đóng)` : "Miễn phí tham dự"}</p>
         <p className="text-muted-foreground">Ban tổ chức: {t.organizer.fullName} · Tối đa {t.maxTeams} đội · {t.approvedCount} đội đã duyệt</p>
+        {t.feeSummary && t.entryFee > 0 && <p className="text-muted-foreground">Lệ phí (mô phỏng): {t.feeSummary.paid} đội đã đóng · {t.feeSummary.unpaid} đội chưa đóng · tổng ghi nhận {formatVND(t.feeSummary.paidAmount)}</p>}
         {t.description && <p className="whitespace-pre-wrap border-t pt-2">{t.description}</p>}
       </CardContent></Card>
 
@@ -69,7 +71,7 @@ export default async function TournamentDetail({ params, searchParams }: { param
           <ul className="divide-y" aria-label="Danh sách đội">{t.teams.map((x) => (
             <li key={x.id} className="flex flex-wrap items-center justify-between gap-3 py-2 text-sm">
               <span><strong>{x.name}</strong>{x.partnerName ? ` + ${x.partnerName}` : ""}{x.captainName && <span className="ml-2 text-muted-foreground">(đội trưởng {x.captainName})</span>}{x.isMine && <span className="ml-2 text-xs text-muted-foreground">(đội của bạn)</span>}</span>
-              <span className="flex items-center gap-2">{(t.isOrganizer || x.isMine) && <Badge tone={TEAM_LABEL[x.status][1]}>{TEAM_LABEL[x.status][0]}</Badge>}{t.isOrganizer && t.status === "OPEN" && <ReviewButtons id={t.id} teamId={x.id} status={x.status} />}</span>
+              <span className="flex flex-wrap items-center gap-2">{(t.isOrganizer || x.isMine) && <Badge tone={TEAM_LABEL[x.status][1]}>{TEAM_LABEL[x.status][0]}</Badge>}{x.fee && (x.status === "PENDING" || x.status === "APPROVED") && <Badge tone={FEE_LABEL[x.fee.status as "UNPAID" | "PAID"][1]}>{FEE_LABEL[x.fee.status as "UNPAID" | "PAID"][0]}</Badge>}{x.fee && x.fee.status === "UNPAID" && x.isMine && (t.status === "OPEN" || t.status === "ONGOING") && (x.status === "PENDING" || x.status === "APPROVED") && (demoGatewayEnabled() ? <PayFeeButton id={t.id} teamId={x.id} amount={formatVND(x.fee.amount)} /> : <span className="text-xs text-muted-foreground">Đóng lệ phí cho ban tổ chức để họ xác nhận</span>)}{x.fee && t.isOrganizer && (t.status === "OPEN" || t.status === "ONGOING") && (x.status === "PENDING" || x.status === "APPROVED") && <FeeReceivedButton id={t.id} teamId={x.id} paid={x.fee.status === "PAID"} canRevert={x.fee.method === "ORGANIZER_CONFIRMED"} />}{t.isOrganizer && t.status === "OPEN" && <ReviewButtons id={t.id} teamId={x.id} status={x.status} />}</span>
             </li>
           ))}</ul>
         )}

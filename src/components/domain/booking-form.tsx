@@ -39,8 +39,7 @@ export function BookingForm(p: BookingFormProps) {
   const [qty, setQty] = React.useState<Record<string, number>>({});
   const [promoInput, setPromoInput] = React.useState("");
   const [applied, setApplied] = React.useState("");
-  const [preview, setPreview] = React.useState<BookingPreview>(p.initialPreview);
-  const [busy, setBusy] = React.useState(false);
+  const [previewRes, setPreviewRes] = React.useState<{ key: string; r: BookingPreview } | null>(null);
   const [method, setMethod] = React.useState(p.methods[0]?.value ?? "CASH");
   const [repeat, setRepeat] = React.useState(false);
   const [weeks, setWeeks] = React.useState(Math.min(4, p.series.maxWeeks));
@@ -72,13 +71,16 @@ export function BookingForm(p: BookingFormProps) {
   }
 
   // Tính lại giá trên SERVER mỗi khi đổi dịch vụ/mã (giá cuối cùng luôn do server quyết định)
-  const reqId = React.useRef(0);
+  // Kết quả gắn với khóa yêu cầu đã hỏi: khóa đổi ⇒ đang tính lại (busy), vẫn hiển thị kết quả gần nhất cho đến khi có kết quả mới.
+  const previewKey = JSON.stringify([p.venue.id, p.court.id, p.date, p.start, p.dur, qty, applied]);
+  const preview = previewRes?.r ?? p.initialPreview;
+  const busy = previewRes?.key !== previewKey;
   React.useEffect(() => {
-    const id = ++reqId.current;
-    setBusy(true);
+    let cancelled = false;
     const services = Object.entries(qty).filter(([, n]) => n > 0).map(([serviceId, quantity]) => ({ serviceId, quantity }));
-    previewBookingAction({ venueId: p.venue.id, courtId: p.court.id, date: p.date, start: p.start, dur: p.dur, services, promoCode: applied || undefined }).then((r) => { if (id === reqId.current) { setPreview(r); setBusy(false); } });
-  }, [qty, applied, p.venue.id, p.court.id, p.date, p.start, p.dur]);
+    previewBookingAction({ venueId: p.venue.id, courtId: p.court.id, date: p.date, start: p.start, dur: p.dur, services, promoCode: applied || undefined }).then((r) => { if (!cancelled) setPreviewRes({ key: previewKey, r }); });
+    return () => { cancelled = true; };
+  }, [previewKey, qty, applied, p.venue.id, p.court.id, p.date, p.start, p.dur]);
 
   const endLabel = formatMinutes(Number(p.start.slice(0, 2)) * 60 + Number(p.start.slice(3)) + p.dur);
   return (
