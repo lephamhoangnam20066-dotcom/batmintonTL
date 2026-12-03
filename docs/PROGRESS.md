@@ -1,0 +1,113 @@
+# Tiến độ dự án
+
+Cập nhật lần cuối: 2026-12-03 (sau GĐ12 — xem mục “Điểm dừng hiện tại”). Quy tắc: chỉ chuyển giai đoạn khi giai đoạn trước **ổn định** (test đạt, chạy được).
+
+| GĐ | Nội dung | Trạng thái |
+|---|---|---|
+| 1 | Phân tích yêu cầu & nghiệp vụ | ✅ Xong — `docs/01` |
+| 2 | Kiến trúc hệ thống | ✅ Xong — `docs/02` |
+| 3 | Database, ERD, migration, seed | ✅ Xong — 51 bảng, 48 ca ràng buộc SQL đạt, seed ~5.000 đơn, kiểm toán chéo 11/11 sạch |
+| 4 | UI/UX, design system, cấu trúc trang | ✅ Xong — token màu + dark mode, component nền, i18n vi/en, logo/favicon, layout, trang chủ + trang nội dung (CMS). e2e 10/10 |
+| 5 | Đăng ký, đăng nhập, phân quyền | ✅ Xong — phiên DB, rate limit DB, reset mật khẩu 1 lần, RBAC + scoping chủ sân, nhật ký. 18 test tích hợp + e2e |
+| 6 | Quản lý cơ sở, sân, giờ, giá | ✅ Xong — CRUD cơ sở/sân/giờ/bảng giá/dịch vụ/khóa khung giờ, nhân viên + quyền, admin duyệt chủ sân. 16 test tích hợp + e2e |
+| 7 | Tìm kiếm & đặt sân | ✅ Xong — tìm kiếm (không dấu, gần tôi, bản đồ), lịch trống, đặt sân chống trùng ở DB, xử lý đơn 2 phía, hủy/hoàn. e2e đặt sân 9/9 |
+| 8 | Thanh toán, hoàn tiền, khuyến mãi | ✅ Xong — chuyển khoản/cổng GIẢ LẬP ký HMAC, hoàn tiền, biên lai, khuyến mãi 3 phía (chủ sân/admin/khách), trang giao dịch. 21+11 test tích hợp, e2e 3/3 |
+| 9 | Dashboard & báo cáo | ✅ Xong — SQL tổng hợp thật (doanh thu, công suất, bản đồ nhiệt giờ cao điểm, khách mới/quay lại, tỷ lệ hủy), 3 dashboard, báo cáo chủ sân/admin, xuất CSV chống injection, cảnh báo bất thường theo quy tắc. 18+21 test, e2e 5/5 |
+| 10 | AI, thông báo, cộng đồng | ✅ Xong — thông báo + tùy chọn, đánh giá 3 phía, tin nhắn (polling), hỗ trợ/khiếu nại, trận đấu cộng đồng (khóa chống vượt sĩ số), quản trị nội dung/nhật ký/email/cấu hình, trợ lý AI (tool-use chỉ-đọc + chế độ demo), dự báo & gợi ý giá (thống kê), hỏi nhanh số liệu (whitelist). Nhánh AI kiểm bằng client giả — CHƯA gọi API thật |
+| 11 | Kiểm thử tổng, tối ưu, bảo mật | ✅ Xong — header bảo mật + CSP (còn `unsafe-inline`), 60 e2e (gồm bảo mật, axe WCAG 2.1 AA 22 trang × sáng/tối, quét liên kết 5 vai trò), `EXPLAIN` + chỉ mục `bookings(start_at)`, skeleton cho 3 trang báo cáo nặng, rà `npm audit` |
+| 12 | Triển khai | ✅ Xong ở mức tài liệu + script — README, `.env.example`, `vercel.json`, `docs/05-deployment.md`, sao lưu/khôi phục **đã chạy thử thật**. **Chưa triển khai lên Vercel/Neon/Docker thật** |
+
+## Kiểm chứng đã làm (không phải giả định)
+- Prisma 7.10.1 + `@prisma/adapter-pg` chạy với PG 16; `EXCLUDE`/`CHECK`/trigger trong migration viết tay **không bị `migrate dev` xóa**.
+- 20 giao dịch đồng thời giành một khung giờ → đúng 1 thắng (kể cả khi kiểm tra ở tầng ứng dụng bị race).
+- `next build` (Turbopack) + `next start` đọc được dữ liệu thật qua Prisma; `/api/health` xác nhận ràng buộc chống đặt trùng còn tồn tại.
+- Độ tương phản màu tính bằng code; phát hiện chữ trắng trên `#16A34A` chỉ 3,30:1 (không đạt AA) → dùng `#15803D`.
+
+## Nhật ký quyết định (lệch so với đề bài — cần người dùng xác nhận)
+1. **Xác thực tự quản** (session DB + scrypt) thay vì Supabase Auth — chạy/kiểm thử được hoàn toàn cục bộ; lớp `auth/` tách riêng để thay sau.
+2. **Thông báo bằng polling (10s, chỉ khi tab hiển thị)** thay vì Realtime — đúng trên serverless; nâng cấp WebSocket là P1.
+3. **`status` + `payment_status` tách đôi** thay vì 10 trạng thái trong một cột.
+4. **`time_slots` = sổ chiếm chỗ** (không sinh sẵn mọi khung giờ) + `EXCLUDE` — xem `docs/01` mục 7.
+5. **Chưa dùng Row-Level Security**; cô lập chủ sân bằng service + trigger/CHECK ở DB + test.
+6. **Ghim Prisma 7.10.1** (tag `latest` của CLI hiện là bản RC 8.0).
+7. **Không có `shadcn` CLI**: tự viết component theo quy ước shadcn.
+
+## Làm sớm hơn lộ trình (vì seed/test cần)
+Engine tính giá (`src/lib/pricing.ts`), múi giờ (`time.ts`), chuẩn hóa tiếng Việt (`text.ts`), băm mật khẩu (`server/auth/password.ts`), khung Next.js + `/api/health`.
+
+## Việc nên làm tiếp (đề xuất thứ tự)
+GĐ4 (code design system + layout + trang chủ) → GĐ5 (auth, RBAC, rate limit, audit) → GĐ6 → GĐ7 (lõi: `availability`, `booking` + `transitionBooking`, test race ở tầng ứng dụng).
+
+## Chưa kiểm chứng được trong sandbox
+Docker (daemon không chạy), mọi dịch vụ ngoài (VNPay/MoMo, SMTP, LLM, object storage, Supabase), Vercel deploy thật.
+
+## Bài học từ kiểm thử (đã sửa)
+- **Soft-404**: `loading.tsx` ở gốc `app/` bật streaming nên `notFound()` trả HTTP 200. → **Không đặt `loading.tsx` ở gốc/route công khai có thể 404**; chỉ đặt ở khu vực đăng nhập. (Phát hiện bằng e2e; lần kiểm tra đầu tiên bị sai do server cũ chưa tắt — luôn `pkill next-server`.)
+- **Đăng xuất không hoạt động** khi đặt `<form>` trong menu Radix (menu đóng và gỡ form trước khi gửi) → gọi Server Action trực tiếp từ `onSelect`.
+- **Roles/facilities phải nằm trong migration** (không chỉ trong seed demo vốn bị chặn ở production) — nếu không, DB production mới không ai đăng ký được.
+- Test validator từng "đạt vì sai lý do" (dữ liệu mẫu vi phạm một quy tắc khác) → mỗi ca âm tính phải cô lập đúng MỘT quy tắc.
+
+
+---
+
+## Điểm dừng hiện tại (cập nhật sau GĐ12) — ĐỌC TRƯỚC KHI LÀM TIẾP
+
+**Trạng thái kiểm chứng (lần chạy cuối, 2026-12-03, chạy tuần tự):** `tsc --noEmit` sạch · 415 test đơn vị/tích hợp đạt (26 file) · 48 ca ràng buộc SQL đạt · `next build` thành công · **e2e 60/60 (9 file) khi chạy riêng một mình** · sao lưu/khôi phục đã diễn tập (số dòng khớp, ràng buộc chống đặt trùng còn nguyên).
+Chưa có git: thư mục dự án **chưa được commit/push ở đâu cả** (container tạm thời).
+
+### GĐ10 — đã xong
+Thông báo & tùy chọn (`/account/notifications`; đơn/thanh toán không tắt được trong ứng dụng) · đánh giá (`/account/reviews`, `/owner/reviews`, `/admin/reviews`; hạn 30 ngày; phân loại cảm xúc/chủ đề bằng quy tắc `src/lib/classify.ts`) · tin nhắn (`/account|owner/messages`, polling 8s, cô lập người ngoài cuộc) · hỗ trợ (`/account/support`, `/admin/tickets`) · trận đấu (`/matches`, `/matches/[code]`, `/account/matches`; `SELECT … FOR UPDATE` chống vượt sĩ số — đột biến bỏ khóa làm 10/12 người lọt vào) · quản trị (`/admin/content|audit|emails|settings`) · trợ lý AI (`src/server/ai/*`, `components/ai/chat-widget.tsx`, `POST /api/assistant`) · dự báo & gợi ý giá (`/owner/insights`, `lib/insights.ts`) · hỏi nhanh số liệu admin (`ai/admin-ask.ts`) · tóm tắt ưu/nhược điểm trên trang cơ sở.
+
+### AI — cái gì là THẬT, cái gì chưa kiểm chứng
+- Trợ lý chỉ có 5 công cụ **chỉ-đọc** (`search_venues`, `get_venue_details`, `check_availability`, `search_help_articles`, `get_my_bookings`); không có công cụ đặt/hủy/thanh toán — test khẳng định tên công cụ và dữ liệu không đổi sau khi chạy.
+- Không có `ANTHROPIC_API_KEY` → **chế độ demo** (bộ phân tích quy tắc + truy vấn thật), giao diện ghi rõ “Chế độ demo — không dùng AI”. Mọi số tiền trong câu trả lời demo đều có trong DB (có test).
+- Có khóa → vòng lặp tool-use trên Messages API; model mặc định `claude-opus-5-5` (đổi bằng `AI_MODEL`, ví dụ `claude-sonnet-5-5`/`claude-haiku-5-5` cho rẻ hơn); gửi kèm `fallbacks: "default"` (beta `server-side-fallback-2026-07-01`) theo khuyến nghị của skill.
+- **CHƯA gọi API Anthropic thật** (sandbox không có khóa/đường ra). Nhánh AI chỉ kiểm bằng client giả: vòng lặp, gom `tool_result` vào một tin nhắn, từ chối `refusal`, giới hạn 6 bước, lỗi API → chuyển demo + mã lỗi (không lộ khóa). Cần chạy thử một lượt thật trước khi go-live; chi phí theo lượt trò chuyện, đã có giới hạn tần suất (30/10 phút/người, 12/10 phút/IP).
+- Phân loại cảm xúc/chủ đề/ưu tiên phiếu là **quy tắc từ khóa**, không phải AI; “cảnh báo bất thường” là quy tắc ngưỡng; “dự báo” là trung bình lịch sử cùng thứ/giờ; “gợi ý giá” không ước lượng độ co giãn cầu — giao diện đều nói rõ.
+
+### GĐ11–12 — đã xong, và còn gì
+- Đã làm: header bảo mật/CSP (`next.config.ts`), `tests/e2e/security.e2e.ts` (header, open-redirect, XSS, cờ cookie), `tests/e2e/a11y.e2e.ts` (axe), quét liên kết, chỉ mục `bookings_start_at_idx`, `loading.tsx` ở 3 trang báo cáo nặng, `vercel.json`, `scripts/backup.sh`+`restore.sh`, `docs/05-deployment.md`, README, cập nhật `docs/01–04` (mục “as-built”).
+- **Chưa làm / chưa kiểm chứng** (xem `docs/01` mục 9 và `docs/05` mục 7): đặt định kỳ, đổi giờ, nhóm bạn, lời mời trận, giải đấu, banner trang chủ, đổi điểm thưởng; VNPay/MoMo; driver object storage; Docker; triển khai Vercel/Neon thật; SMTP thật; **gọi API Anthropic thật**; trình đọc màn hình thật; tải lớn.
+- Tăng cường bảo mật còn lại: CSP dùng nonce (bỏ `script-src 'unsafe-inline'`); `npm audit` còn 3 mục mức cao trong chuỗi `prisma → @prisma/config → effect` (ReDoS, chỉ công cụ build/migrate) — theo dõi bản vá Prisma.
+- Dev DB `smartbadminton` còn seed cũ (đánh giá có ngày ở tương lai, chưa phân loại chủ đề): chạy `npm run db:seed -- --reset` nếu muốn dữ liệu mới.
+
+### Cách chạy lại / kiểm tra khi quay lại
+```bash
+service postgresql start                      # nếu container vừa khởi động lại
+cd /home/user/smart-badminton
+npx tsc --noEmit
+PGPASSWORD=sbb_dev_password npx vitest run tests/unit tests/integration     # 415 test
+PGPASSWORD=sbb_dev_password npm run test:db                                   # 48 ca SQL
+pkill -f next-server; rm -rf .next && npx next build
+pkill -f next-server; PGPASSWORD=sbb_dev_password npx vitest run --config vitest.e2e.config.ts   # e2e 60 test (~3 phút) — CHẠY MỘT MÌNH, không chạy lệnh nặng khác song song
+bash scripts/backup.sh                          # sao lưu (xem docs/05 mục 5)
+```
+Dev DB `smartbadminton` (role `sbb`/`sbb_dev_password`); tài khoản demo `admin|owner1..3|staff1|support|finance|customer1..12@sbb.demo`, mật khẩu `Demo@12345`.
+
+### Bài học mới từ GĐ7–10 (đã sửa, đáng nhớ)
+- **TypeScript KHÔNG bắt tên quan hệ sai trong `where` của Prisma** (thử với `bogusRelation` vẫn qua `tsc`) → lỗi chỉ lộ lúc chạy. Mọi truy vấn mới phải có test tích hợp chạm đúng đường đó; đã kiểm bằng đột biến.
+- **Ranh giới server/client không được `tsc` kiểm**: hàm export từ file `"use client"` mà gọi ở trang server sẽ lỗi 500 lúc chạy (`heatmapTable`) → hàm thuần tách sang module không-client. Chỉ build + e2e phát hiện.
+- `Prisma.raw("day")` chèn định danh trần, không phải chuỗi `'day'` (hỏng `date_trunc`).
+- Khách không tài khoản (`customer_id` NULL) chỉ hợp lệ với `source = OWNER_MANUAL` (ràng buộc `bookings_customer_ok`) — fixture test phải tuân theo.
+- Tìm số điện thoại: chuỗi có chữ cái (mã đơn `BK-AB1`) không được coi là SĐT, nếu không chữ số trong mã khớp nhầm cột SĐT.
+- Leaflet ném `_leaflet_pos` khi chuyển trang giữa lúc đang chạy hoạt ảnh `setView` → dùng `{ animate: false }`.
+- `ActionButton` dùng `window.confirm` → e2e phải `page.on("dialog", d => d.accept())`.
+- **Giá trị export từ file `"use client"` (hằng, hàm thuần) không dùng được ở trang server** — chỉ là tham chiếu client → lỗi 500 lúc chạy (`heatmapTable`, `FAQ_CATEGORIES`). Tách sang module không-client; `tsc` không bắt được.
+- **Toán tử `in` duyệt cả prototype**: `"__proto__" in OBJ` là true → khóa cấu hình lạ lọt kiểm tra. Dùng `Object.hasOwn`.
+- **Prisma `contains` không escape `%`/`_`** (gõ "%" khớp mọi dòng) → `escapeLike` (lib/text.ts) cho mọi ô tìm kiếm.
+- **Lỗi zod ném trong `runAction` hiện thành "lỗi hệ thống"** nếu không xử lý riêng → `failFrom` nhận `ZodError` và hiện đúng thông điệp quy tắc.
+- Cột `*_id` do build-schema gán kiểu UUID: đầu vào tự do vào `target_id` làm DB ném lỗi → phải kiểm UUID trước.
+- Seed phải tuân thời gian: đánh giá không được có `created_at` ở tương lai (đã kẹp về hiện tại).
+- Bộ phân loại tiếng Việt bỏ dấu va chạm từ (tôi/tối, đặt/đắt…) → khớp từ khóa CÓ DẤU theo ranh giới từ; dạng không dấu chỉ cho cụm ≥ 2 từ; cụm phủ định ("không hài lòng") khớp trước.
+- Biên lai chỉ phát hành khi lượt chơi HOÀN THÀNH (thiết kế có chủ đích) — giao diện đã ghi chú để khách không tưởng bị thiếu.
+
+### Bài học mới từ GĐ11–12
+- **Test “đạt vì sai lý do” lần nữa**: `getByText("Nhập email hoặc số điện thoại")` khớp luôn chữ GỢI Ý cố định của ô email → khẳng định “đã có lỗi” đúng ngay từ đầu, test điền tiếp khi Server Action chưa trả về, React 19 **đặt lại form sau khi action xong** làm mất dữ liệu vừa nhập → rớt ngẫu nhiên ~1/3 lần. Sửa: đợi đúng `getByRole("alert")` của lỗi. Quy tắc: khẳng định chờ lỗi/kết quả phải nhắm vào phần tử CHỈ xuất hiện sau phản hồi.
+- **axe `label-content-name-mismatch`**: tên truy cập phải chứa chữ hiển thị (phần trong ngoặc bị bỏ qua) → logo, nút ngôn ngữ, menu người dùng, ô khung giờ đã sửa. `aria-pressed` không hợp lệ trên liên kết → `aria-current`. `opacity-75` làm chữ thiếu tương phản.
+- **`waitForURL(/regex/)` khớp URL hiện tại trả về ngay** → dùng predicate khi kiểm tra chuyển hướng.
+- **Không chạy lệnh nặng (build, vitest) song song với e2e** → timeout giả. Luôn `pkill -f next-server` trước khi build/e2e mới.
+- **Tạo migration bằng `migrate dev` đổi tên chỉ mục riêng phần** → viết `CREATE INDEX` tường minh; kiểm bằng `migrate diff` (không lệch).
+- Script khôi phục: `pg_restore --exit-on-error` vào DB đã có dữ liệu dừng ở lỗi đầu tiên (`type ... already exists`) → không nhân đôi dòng; muốn ghi đè phải đặt `CONFIRM_OVERWRITE=yes`. SQL cấp quyền admin trong tài liệu phải có `ON CONFLICT DO NOTHING` (đã từng lỗi khi người dùng đã có vai trò).
+
+### Lưu trữ
+Mã nguồn nằm ở `/home/user/smart-badminton` trong container đám mây (tạm thời, bị thu hồi sau thời gian không hoạt động). **Chưa có repo git/remote nào** nên chưa có bản sao bền vững. Cần `git init` + commit + push lên một repo GitHub (hoặc tải thư mục về) trước khi container bị thu hồi.
