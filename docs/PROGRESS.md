@@ -1,6 +1,45 @@
 # Tiến độ dự án
 
-Cập nhật lần cuối: 2026-12-03 (sau GĐ12 — xem mục “Điểm dừng hiện tại”). Quy tắc: chỉ chuyển giai đoạn khi giai đoạn trước **ổn định** (test đạt, chạy được).
+Cập nhật lần cuối: 2026-12-03 (sau GĐ12 + các việc bổ sung — xem “TRẠNG THÁI TOÀN DỰ ÁN” ngay dưới và mục “Điểm dừng hiện tại”). Quy tắc: chỉ chuyển giai đoạn khi giai đoạn trước **ổn định** (test đạt, chạy được).
+
+## TRẠNG THÁI TOÀN DỰ ÁN (chụp lúc dừng, 2026-12-03) — ĐỌC ĐẦU TIÊN
+
+**Mã nguồn:** GitHub `lephamhoangnam20066-dotcom/batmintonTL`. Nhánh làm việc `feat/series-reschedule-banners-storage-ai-budget` (chưa mở PR; `main` còn ở bản khởi tạo `bf4654c`). Commit `62ef73b` = mọi thứ ở nhóm ✅ bên dưới; commit sau đó = “đổi điểm” (nhóm 🟡).
+
+**Kiểm chứng gần nhất:** `tsc --noEmit` sạch · **660/660** test đơn vị + tích hợp (37 file) · 48 ca ràng buộc SQL · (tại `62ef73b`) **e2e 66/66** và diễn tập production cục bộ đạt.
+
+### ✅ Xong và đã kiểm chứng (GĐ1–12 + bổ sung)
+Phân tích · kiến trúc · DB 51 bảng + EXCLUDE chống đặt trùng · auth/RBAC/rate limit/nhật ký bất biến · quản lý cơ sở/sân/giá · tìm kiếm + đặt sân + xử lý đơn 2 phía · thanh toán (chuyển khoản + cổng GIẢ LẬP) + hoàn tiền + khuyến mãi · dashboard/báo cáo/CSV · thông báo, đánh giá, tin nhắn, hỗ trợ, trận đấu cộng đồng, CMS · trợ lý AI (công cụ chỉ-đọc + chế độ demo) · bảo mật/CSP/axe · tài liệu triển khai. **Bổ sung sau GĐ12:** đặt định kỳ hàng tuần · đổi giờ (BR-21) · banner trang chủ · driver lưu ảnh S3 (kiểm bằng máy chủ S3 giả có chữ ký SigV4) · hạn mức chi tiêu AI + nhật ký `[ai-usage]` + bộ chạy thử `test:live-ai` · `npm run check:env` kiểm cấu hình production.
+
+### 🟡 Đã viết, mới kiểm một phần — ĐỔI ĐIỂM THƯỞNG LẤY MÃ GIẢM GIÁ
+- Có: migration `20261204000000_loyalty_redeem_vouchers` (không lệch schema), `src/lib/loyalty.ts`, `src/server/services/loyalty.ts`, `src/server/actions/loyalty.ts`, UI `redeem-points.tsx` + `/account/promotions`; **18 test tích hợp đạt, 11/11 đột biến bị bắt**; 660/660 toàn bộ.
+- **CHƯA làm:** chạy e2e `tests/e2e/loyalty.e2e.ts` (đã viết, chưa từng chạy xong — lần chạy bị dừng giữa chừng, `.next` đang dở dang); chạy lại toàn bộ e2e sau thay đổi schema; mô tả “đổi điểm” trong README, `docs/01` hàng 28, `docs/03`, `docs/04` đã cập nhật ở commit này nhưng ghi rõ “chưa chạy e2e”.
+- Thiết kế: điểm → mã **cá nhân, dùng một lần**, phạm vi PLATFORM (`issued_to_user_id`, `is_public=false`, `usage_limit_total=1`, CHECK `promotions_personal_shape`); sổ cái `loyalty_transactions` loại REDEEM (điểm âm, có `promotion_id`); khóa `FOR UPDATE` trên hồ sơ khách. Tích 1 điểm/10.000₫ đơn hoàn thành; đổi 1 điểm = 200₫ (~2%); mã sống 60 ngày (hết hạn không hoàn điểm; hủy đơn thì mã được nhả qua `releasePromotion`); tối đa 3 mã chưa dùng, 5 lần đổi/ngày, đơn tối thiểu = 2× giá trị mã. **Vẫn là vấn đề mở:** ai chịu chi phí giảm giá PLATFORM (docs/01 hàng 28) — chủ sân hay nền tảng; hệ thống chưa có luồng đối soát.
+
+### ❌ Chưa làm
+| Việc | Ghi chú |
+|---|---|
+| Nhóm bạn (UI) | Bảng `player_groups`/`player_group_members` đã có, chỉ được seed. Thiết kế dự kiến: mã mời/liên kết tham gia, rời nhóm, chủ nhóm xóa thành viên/đổi mã, mời cả nhóm vào một trận qua thông báo; trang `/account/groups`. Khuôn mẫu: `services/matches.ts` + `components/domain/match-actions.tsx` |
+| Lời mời trận trực tiếp | Trận đã có công khai/riêng tư + tham gia/rời; chưa có “mời người cụ thể” |
+| Giải đấu | Bảng `tournaments` có trong ERD, chưa UI. Dự kiến loại trực tiếp (thêm `tournament_teams`, `tournament_matches`), trang `/tournaments`, chủ giải quản lý, sơ đồ + kết quả |
+| Đăng nhập MXH, OTP SĐT, thông báo đẩy | Cần dịch vụ ngoài |
+| VNPay/MoMo thật · SMTP thật · bucket S3 thật · Docker | Chưa thử với dịch vụ thật (docs/05) |
+| Nợ kỹ thuật | 16 lỗi ESLint có sẵn từ trước (không chặn build); CSP còn `unsafe-inline`; `npm audit` 3 mục mức cao trong chuỗi Prisma (chỉ công cụ build); trình đọc màn hình thật; tải lớn; tiếng Anh cho trang quản trị |
+
+### ⛔ Bị chặn vì cần thứ chỉ chủ dự án có
+1. **Chạy trợ lý AI với khóa thật:** thêm `ANTHROPIC_API_KEY` làm **biến môi trường** của môi trường `batmintonTL` (hệ thống không cho lưu khóa host Anthropic dạng “Network secret”) + đặt **Spend limit** ở Anthropic Console, rồi mở phiên mới và chạy `LIVE_AI=1 npm run test:live-ai` (có chốt chi phí 0,50 USD).
+2. **Triển khai Vercel + Neon thật:** cần token Vercel/Neon (đã bị từ chối một lần — không xin lại), hoặc tự làm theo `docs/05` + `npm run check:env`. Lưu ý gói Hobby có thể từ chối cron `*/5` trong `vercel.json`.
+3. **Quyết định cho chủ dự án:** mở PR từ nhánh tính năng vào `main`? ai chịu chi phí mã đổi điểm?
+
+### Cách tiếp tục
+```bash
+service postgresql start                       # nếu container vừa khởi động lại
+cd /home/user/smart-badminton && git checkout feat/series-reschedule-banners-storage-ai-budget
+npx tsc --noEmit && PGPASSWORD=sbb_dev_password npx vitest run tests/unit tests/integration   # 660 test
+pkill -f next-server; rm -rf .next && npx next build                                          # BẮT BUỘC build mới trước e2e
+PGPASSWORD=sbb_dev_password npx vitest run --config vitest.e2e.config.ts tests/e2e/loyalty.e2e.ts   # việc dở dang đầu tiên
+```
+Sau đó: chạy toàn bộ e2e (chạy MỘT MÌNH) → nếu 67+/67+ thì đánh dấu đổi điểm là ✅ → làm tiếp “Nhóm bạn” rồi “Giải đấu” (xem bảng ❌).
 
 | GĐ | Nội dung | Trạng thái |
 |---|---|---|
@@ -52,8 +91,7 @@ Docker (daemon không chạy), mọi dịch vụ ngoài (VNPay/MoMo, SMTP, LLM, 
 
 ## Điểm dừng hiện tại (cập nhật sau GĐ12) — ĐỌC TRƯỚC KHI LÀM TIẾP
 
-**Trạng thái kiểm chứng (lần chạy cuối, 2026-12-03, chạy tuần tự):** `tsc --noEmit` sạch · 415 test đơn vị/tích hợp đạt (26 file) · 48 ca ràng buộc SQL đạt · `next build` thành công · **e2e 60/60 (9 file) khi chạy riêng một mình** · sao lưu/khôi phục đã diễn tập (số dòng khớp, ràng buộc chống đặt trùng còn nguyên).
-Chưa có git: thư mục dự án **chưa được commit/push ở đâu cả** (container tạm thời).
+**Trạng thái kiểm chứng ngay sau GĐ12 (các số này là LỊCH SỬ — số hiện tại ở “TRẠNG THÁI TOÀN DỰ ÁN” trên cùng):** `tsc --noEmit` sạch · 415 test đơn vị/tích hợp đạt (26 file) · 48 ca ràng buộc SQL đạt · `next build` thành công · e2e 60/60 (9 file) khi chạy riêng một mình · sao lưu/khôi phục đã diễn tập.
 
 ### GĐ10 — đã xong
 Thông báo & tùy chọn (`/account/notifications`; đơn/thanh toán không tắt được trong ứng dụng) · đánh giá (`/account/reviews`, `/owner/reviews`, `/admin/reviews`; hạn 30 ngày; phân loại cảm xúc/chủ đề bằng quy tắc `src/lib/classify.ts`) · tin nhắn (`/account|owner/messages`, polling 8s, cô lập người ngoài cuộc) · hỗ trợ (`/account/support`, `/admin/tickets`) · trận đấu (`/matches`, `/matches/[code]`, `/account/matches`; `SELECT … FOR UPDATE` chống vượt sĩ số — đột biến bỏ khóa làm 10/12 người lọt vào) · quản trị (`/admin/content|audit|emails|settings`) · trợ lý AI (`src/server/ai/*`, `components/ai/chat-widget.tsx`, `POST /api/assistant`) · dự báo & gợi ý giá (`/owner/insights`, `lib/insights.ts`) · hỏi nhanh số liệu admin (`ai/admin-ask.ts`) · tóm tắt ưu/nhược điểm trên trang cơ sở.
@@ -67,7 +105,7 @@ Thông báo & tùy chọn (`/account/notifications`; đơn/thanh toán không t�
 
 ### GĐ11–12 — đã xong, và còn gì
 - Đã làm: header bảo mật/CSP (`next.config.ts`), `tests/e2e/security.e2e.ts` (header, open-redirect, XSS, cờ cookie), `tests/e2e/a11y.e2e.ts` (axe), quét liên kết, chỉ mục `bookings_start_at_idx`, `loading.tsx` ở 3 trang báo cáo nặng, `vercel.json`, `scripts/backup.sh`+`restore.sh`, `docs/05-deployment.md`, README, cập nhật `docs/01–04` (mục “as-built”).
-- **Chưa làm / chưa kiểm chứng** (xem `docs/01` mục 9 và `docs/05` mục 7): nhóm bạn, lời mời trận, giải đấu, đổi điểm thưởng (cố ý chưa làm, xem `docs/01` hàng 28); VNPay/MoMo; driver object storage; Docker; triển khai Vercel/Neon thật; SMTP thật; **gọi API Anthropic thật**; trình đọc màn hình thật; tải lớn.
+- **Chưa làm / chưa kiểm chứng** (xem `docs/01` mục 9 và `docs/05` mục 7): nhóm bạn, lời mời trận, giải đấu; VNPay/MoMo; Docker; triển khai Vercel/Neon thật; SMTP thật; bucket S3 thật; **gọi API Anthropic thật**; trình đọc màn hình thật; tải lớn. (Đổi điểm thưởng và driver object storage: đã làm sau GĐ12 — xem khối “TRẠNG THÁI TOÀN DỰ ÁN”.)
 - Tăng cường bảo mật còn lại: CSP dùng nonce (bỏ `script-src 'unsafe-inline'`); `npm audit` còn 3 mục mức cao trong chuỗi `prisma → @prisma/config → effect` (ReDoS, chỉ công cụ build/migrate) — theo dõi bản vá Prisma.
 - Dev DB `smartbadminton` còn seed cũ (đánh giá có ngày ở tương lai, chưa phân loại chủ đề): chạy `npm run db:seed -- --reset` nếu muốn dữ liệu mới.
 
@@ -76,10 +114,10 @@ Thông báo & tùy chọn (`/account/notifications`; đơn/thanh toán không t�
 service postgresql start                      # nếu container vừa khởi động lại
 cd /home/user/smart-badminton
 npx tsc --noEmit
-PGPASSWORD=sbb_dev_password npx vitest run tests/unit tests/integration     # 415 test
+PGPASSWORD=sbb_dev_password npx vitest run tests/unit tests/integration     # 660 test (hiện tại)
 PGPASSWORD=sbb_dev_password npm run test:db                                   # 48 ca SQL
 pkill -f next-server; rm -rf .next && npx next build
-pkill -f next-server; PGPASSWORD=sbb_dev_password npx vitest run --config vitest.e2e.config.ts   # e2e 60 test (~3 phút) — CHẠY MỘT MÌNH, không chạy lệnh nặng khác song song
+pkill -f next-server; PGPASSWORD=sbb_dev_password npx vitest run --config vitest.e2e.config.ts   # e2e ~66 test (~4 phút) — CHẠY MỘT MÌNH, không chạy lệnh nặng khác song song
 bash scripts/backup.sh                          # sao lưu (xem docs/05 mục 5)
 ```
 Dev DB `smartbadminton` (role `sbb`/`sbb_dev_password`); tài khoản demo `admin|owner1..3|staff1|support|finance|customer1..12@sbb.demo`, mật khẩu `Demo@12345`.
@@ -123,4 +161,4 @@ Dev DB `smartbadminton` (role `sbb`/`sbb_dev_password`); tài khoản demo `admi
 - Khóa Claude API **không thể** lưu dưới dạng "Network secret" (hệ thống từ chối cho host của Anthropic) → người dùng phải tự thêm `ANTHROPIC_API_KEY` làm biến môi trường của môi trường `batmintonTL` rồi mở phiên mới; nên đặt Spend limit ở Console trước.
 
 ### Lưu trữ
-Mã nguồn nằm ở `/home/user/smart-badminton` trong container đám mây (tạm thời, bị thu hồi sau thời gian không hoạt động). **Chưa có repo git/remote nào** nên chưa có bản sao bền vững. Cần `git init` + commit + push lên một repo GitHub (hoặc tải thư mục về) trước khi container bị thu hồi.
+Mã nguồn: GitHub `lephamhoangnam20066-dotcom/batmintonTL` (công khai). Nhánh `main` = bản khởi tạo; công việc nằm ở nhánh `feat/series-reschedule-banners-storage-ai-budget` (chưa có PR). Container đám mây chỉ là bản làm việc tạm thời — thứ chưa push thì mất khi container bị thu hồi. Dữ liệu dev (`smartbadminton`) không nằm trong git: dựng lại bằng `npm run db:seed -- --reset`.

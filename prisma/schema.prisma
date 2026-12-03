@@ -358,7 +358,8 @@ model User {
   createdSlots         TimeSlot[]
   paymentsVerified     Payment[]
   refundsProcessed     Refund[]
-  createdPromotions    Promotion[]
+  createdPromotions    Promotion[]              @relation("PromotionCreatedBy")
+  issuedPromotions     Promotion[]              @relation("PromotionIssuedTo")
   promotionUsages      PromotionUsage[]
   loyaltyTransactions  LoyaltyTransaction[]
   reviews              Review[]
@@ -1019,18 +1020,22 @@ model Promotion {
   isActive          Boolean        @default(true) @map("is_active")
   isPublic          Boolean        @default(true) @map("is_public")
   createdById       String?        @map("created_by_id") @db.Uuid
+  issuedToUserId    String?        @map("issued_to_user_id") @db.Uuid // mã cá nhân (đổi từ điểm thưởng): chỉ người này dùng được
   createdAt         DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt         DateTime       @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   ownerProfile OwnerProfile? @relation(fields: [ownerProfileId], references: [id], onDelete: Cascade)
   venue        Venue?        @relation(fields: [venueId], references: [id], onDelete: Cascade)
-  createdBy    User?         @relation(fields: [createdById], references: [id], onDelete: SetNull)
+  createdBy    User?         @relation("PromotionCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  issuedTo     User?         @relation("PromotionIssuedTo", fields: [issuedToUserId], references: [id], onDelete: Cascade)
 
-  bookings Booking[]
-  usages   PromotionUsage[]
+  bookings            Booking[]
+  usages              PromotionUsage[]
+  loyaltyTransactions LoyaltyTransaction[]
 
   @@index([scope, isActive, validTo])
   @@index([ownerProfileId])
+  @@index([issuedToUserId])
   @@map("promotions")
 }
 
@@ -1055,14 +1060,16 @@ model LoyaltyTransaction {
   id           String         @id @default(uuid(7)) @db.Uuid
   userId       String         @map("user_id") @db.Uuid
   bookingId    String?        @map("booking_id") @db.Uuid
+  promotionId  String?        @map("promotion_id") @db.Uuid // REDEEM: mã giảm giá đã phát hành cho lần đổi này
   type         LoyaltyTxnType
   points       Int
   balanceAfter Int            @map("balance_after")
   note         String?
   createdAt    DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
 
-  user    User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  booking Booking? @relation(fields: [bookingId], references: [id], onDelete: SetNull)
+  user      User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  booking   Booking?   @relation(fields: [bookingId], references: [id], onDelete: SetNull)
+  promotion Promotion? @relation(fields: [promotionId], references: [id], onDelete: SetNull)
 
   @@unique([bookingId, type]) // mỗi đơn chỉ cộng điểm một lần (idempotent)
   @@index([userId, createdAt])

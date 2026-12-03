@@ -14,5 +14,7 @@ export const generateBookingCode = () => `BK-${randomCode(6)}`;
 export const generateTicketCode = () => `TK-${randomCode(6)}`;
 /** Mã chia sẻ trận đấu — dài hơn vì nằm trong đường dẫn công khai. */
 export const generateMatchCode = () => randomCode(8);
+/** Mã giảm giá cá nhân đổi từ điểm: DIEM-7H3K9QXZ (32^8 ≈ 1,1 nghìn tỷ; không đoán được và gắn với đúng một tài khoản). */
+export const generateVoucherCode = () => `DIEM-${randomCode(8)}`;
 /** Số biên lai: BR-2026-000123 */
 export const formatInvoiceNo = (year: number, seq: number) => `BR-${year}-${String(seq).padStart(6, "0")}`;

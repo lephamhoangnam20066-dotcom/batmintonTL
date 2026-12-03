@@ -288,7 +288,8 @@ model User {
   createdSlots        TimeSlot[]
   paymentsVerified    Payment[]
   refundsProcessed    Refund[]
-  createdPromotions   Promotion[]
+  createdPromotions   Promotion[]          @relation("PromotionCreatedBy")
+  issuedPromotions    Promotion[]          @relation("PromotionIssuedTo")
   promotionUsages     PromotionUsage[]
   loyaltyTransactions LoyaltyTransaction[]
   reviews             Review[]
@@ -949,18 +950,22 @@ model Promotion {
   isActive           Boolean        @default(true)
   isPublic           Boolean        @default(true)
   createdById        String?
+  issuedToUserId     String? // mã cá nhân (đổi từ điểm thưởng): chỉ người này dùng được
   createdAt          DateTime       @default(now())
   updatedAt          DateTime       @default(now()) @updatedAt
 
   ownerProfile OwnerProfile? @relation(fields: [ownerProfileId], references: [id], onDelete: Cascade)
   venue        Venue?        @relation(fields: [venueId], references: [id], onDelete: Cascade)
-  createdBy    User?         @relation(fields: [createdById], references: [id], onDelete: SetNull)
+  createdBy    User?         @relation("PromotionCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  issuedTo     User?         @relation("PromotionIssuedTo", fields: [issuedToUserId], references: [id], onDelete: Cascade)
 
   bookings Booking[]
   usages   PromotionUsage[]
+  loyaltyTransactions LoyaltyTransaction[]
 
   @@index([scope, isActive, validTo])
   @@index([ownerProfileId])
+  @@index([issuedToUserId])
   @@map("promotions")
 }
 
@@ -985,6 +990,7 @@ model LoyaltyTransaction {
   id           String         @id @default(uuid(7))
   userId       String
   bookingId    String?
+  promotionId  String? // REDEEM: mã giảm giá đã phát hành cho lần đổi này
   type         LoyaltyTxnType
   points       Int
   balanceAfter Int
@@ -993,6 +999,7 @@ model LoyaltyTransaction {
 
   user    User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   booking Booking? @relation(fields: [bookingId], references: [id], onDelete: SetNull)
+  promotion Promotion? @relation(fields: [promotionId], references: [id], onDelete: SetNull)
 
   @@unique([bookingId, type]) // mỗi đơn chỉ cộng điểm một lần (idempotent)
   @@index([userId, createdAt])

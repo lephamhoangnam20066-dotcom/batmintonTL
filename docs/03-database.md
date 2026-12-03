@@ -14,6 +14,7 @@ prisma/schema.prisma              ← SINH TỰ ĐỘNG: thêm @map snake_case, 
 prisma/migrations/
   20261202152944_init_schema/             ← bảng, enum, FK, index (Prisma sinh)
   20261202153000_integrity_constraints/   ← EXCLUDE, CHECK, trigger, GIN, partial index (viết tay)
+  20261204000000_loyalty_redeem_vouchers/ ← mã cá nhân từ đổi điểm: promotions.issued_to_user_id, loyalty_transactions.promotion_id, CHECK promotions_personal_shape (viết tay)
 ```
 
 - **Quy ước**: bảng `snake_case` số nhiều; cột `snake_case`; khóa chính `uuid` (UUIDv7, sinh phía client → sắp theo thời gian, tốt cho index); tiền là `integer` VND; thời gian là `timestamptz(3)` (UTC).
@@ -207,6 +208,8 @@ erDiagram
   owner_profiles ||--o{ promotions : "mã của chủ sân"
   venues ||--o{ promotions : "mã theo cơ sở"
   users ||--o{ loyalty_transactions : "sổ điểm"
+  users ||--o{ promotions : "mã cá nhân (issued_to_user_id)"
+  promotions ||--o{ loyalty_transactions : "đổi điểm (promotion_id)"
   bookings ||--o{ loyalty_transactions : ""
 
   payments {
@@ -225,6 +228,7 @@ erDiagram
     enum scope "PLATFORM|OWNER"
     int used_count "CHECK <= usage_limit_total"
     int usage_limit_per_user
+    uuid issued_to_user_id "NULL = mã thường; có giá trị = mã cá nhân từ đổi điểm (PLATFORM, không công khai, 1 lượt)"
   }
 ```
 
@@ -306,7 +310,7 @@ Row-Level Security của PostgreSQL **chưa dùng ở MVP** (cần đặt biến
 ## 8. Ghi chú as-built (sau GĐ12)
 
 - **51 bảng ứng dụng**, 4 migration: `init_schema`, `integrity_constraints` (EXCLUDE, CHECK, trigger viết tay), `reference_data` (vai trò, tiện ích, cấu hình — phải nằm trong migration vì seed bị chặn ở production), `booking_start_at_idx` (chỉ mục `bookings(start_at)` cho báo cáo theo ngày chơi; chỉ mục riêng phần `bookings_confirmed_start_idx` được giữ). `prisma migrate diff` không báo lệch.
-- **Bảng có trong ERD nhưng chưa có mã ứng dụng**: `tournaments` (không ai ghi/đọc); `banners` đã có quản trị + hiển thị trang chủ; `booking_series` đã được dùng cho đặt định kỳ (`bookings.series_id`, không cần migration); `player_groups`/`player_group_members` chỉ được seed.
+- **Đổi điểm** (migration `loyalty_redeem_vouchers`, sau 4 migration trên): CHECK dùng `COALESCE(usage_limit_total,0)=1` vì CHECK coi NULL là đạt — `usage_limit_total = 1` để lọt mã không giới hạn. **Bảng có trong ERD nhưng chưa có mã ứng dụng**: `tournaments` (không ai ghi/đọc); `banners` đã có quản trị + hiển thị trang chủ; `booking_series` đã được dùng cho đặt định kỳ (`bookings.series_id`, không cần migration); `player_groups`/`player_group_members` chỉ được seed.
 - **Kiểm chứng**: 48 ca SQL (`npm run test:db`) cho EXCLUDE/CHECK/trigger; test đột biến chứng minh ràng buộc ở DB (không chỉ kiểm tra ứng dụng) chặn đặt trùng và rò rỉ giữa chủ sân. `EXPLAIN` trên ~5.000 đơn cho các truy vấn báo cáo/tìm kiếm — **chưa thử ở quy mô lớn hơn.**
 - **Báo cáo**: tính theo múi giờ `Asia/Ho_Chi_Minh` và theo **ngày chơi** (`start_at`); doanh thu = chỉ đơn `COMPLETED`; công suất = phút đã đặt / phút mở cửa.
 - **Sao lưu/khôi phục**: `scripts/backup.sh`/`restore.sh` (`pg_dump -Fc` + sha256) — đã diễn tập khôi phục vào DB trống, số dòng khớp, ràng buộc chống trùng còn nguyên.

@@ -22,7 +22,8 @@ async function actorScope(user: SessionUser, side: "OWNER" | "PLATFORM") {
 }
 
 const baseWhere = (side: "OWNER" | "PLATFORM", ownerProfileId: string | null): Prisma.PromotionWhereInput =>
-  side === "PLATFORM" ? { scope: "PLATFORM" } : { scope: "OWNER", ownerProfileId: ownerProfileId! };
+  // Mã cá nhân đổi từ điểm (issuedToUserId) do hệ thống phát hành: không liệt kê/sửa/xóa trong màn quản lý mã.
+  side === "PLATFORM" ? { scope: "PLATFORM", issuedToUserId: null } : { scope: "OWNER", ownerProfileId: ownerProfileId! };
 
 export async function listPromotions(user: SessionUser, side: "OWNER" | "PLATFORM") {
   const a = await actorScope(user, side);

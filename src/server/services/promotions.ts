@@ -31,6 +31,8 @@ export async function evaluatePromotion(ctx: PromoContext, client: Pick<Tx, "pro
   if (!code) throw new AppError("VALIDATION", "Vui lòng nhập mã khuyến mãi.");
   const p = await client.promotion.findUnique({ where: { code } });
   if (!p || !p.isActive) throw new AppError("POLICY", "Mã khuyến mãi không tồn tại hoặc đã ngừng áp dụng.");
+  // Mã cá nhân (đổi từ điểm): người khác/khách vãng lai nhận đúng thông báo như mã không tồn tại — không lộ việc mã có thật.
+  if (p.issuedToUserId && p.issuedToUserId !== ctx.userId) throw new AppError("POLICY", "Mã khuyến mãi không tồn tại hoặc đã ngừng áp dụng.");
   if (now < p.validFrom) throw new AppError("POLICY", "Mã khuyến mãi chưa đến thời gian áp dụng.");
   if (now > p.validTo) throw new AppError("POLICY", "Mã khuyến mãi đã hết hạn.");
 
