@@ -428,7 +428,7 @@ async function main() {
           B.push({
             id: bookingId, code: newCode(), customerId: cust.id, venueId: v.id, source: "WEB", status, paymentStatus, paymentMethod: method,
             startAt, endAt, contactName: cust.fullName, contactPhone: cust.phone, contactEmail: cust.email,
-            subtotalAmount: subtotal, discountAmount: discount, totalAmount: total, paidAmount, refundedAmount, promotionId, promotionCode,
+            subtotalAmount: subtotal, discountAmount: discount, platformFundedDiscountAmount: discount /* SANG15 là mã PLATFORM → nền tảng chịu (BR-29) */, totalAmount: total, paidAmount, refundedAmount, promotionId, promotionCode,
             platformFeeBps: PLATFORM_DEFAULTS.commissionBps, platformFeeAmount: status === "COMPLETED" ? bpsOf(total, PLATFORM_DEFAULTS.commissionBps) : 0,
             confirmedAt, checkedInAt: status === "IN_PROGRESS" || status === "COMPLETED" ? startAt : null, completedAt: status === "COMPLETED" ? endAt : null,
             cancelledAt, cancelledBySide, cancelReason, rejectionReason, createdAt, updatedAt: tl[tl.length - 1]!.at,
