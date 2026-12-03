@@ -36,14 +36,14 @@ export function NotificationBell() {
   }, []);
 
   React.useEffect(() => {
-    void load();
+    const first = setTimeout(() => void load(), 0);
     let timer: ReturnType<typeof setInterval> | undefined;
     const start = () => { timer ??= setInterval(() => void load(), 10_000); };
     const stop = () => { if (timer) clearInterval(timer); timer = undefined; };
     const onVisibility = () => { if (document.visibilityState === "visible") { void load(); start(); } else stop(); };
     if (document.visibilityState === "visible") start();
     document.addEventListener("visibilitychange", onVisibility);
-    return () => { stop(); document.removeEventListener("visibilitychange", onVisibility); };
+    return () => { clearTimeout(first); stop(); document.removeEventListener("visibilitychange", onVisibility); };
   }, [load]);
 
   async function markAllRead() {

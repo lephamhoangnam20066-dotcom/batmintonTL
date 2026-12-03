@@ -11,6 +11,7 @@ import { ownerCustomers, type CustomerSort } from "@/server/services/reports";
 import { formatVND } from "@/lib/money";
 import { formatPhoneVN } from "@/lib/text";
 import { pct } from "@/lib/reports";
+import { nowMs } from "@/lib/time";
 
 export const metadata: Metadata = { title: "Khách hàng" };
 export const dynamic = "force-dynamic";
@@ -24,7 +25,7 @@ export default async function OwnerCustomers({ searchParams }: { searchParams: P
   const sort = (SORTS.find(([k]) => k === sp.sort)?.[0] ?? "spent") as CustomerSort;
   const page = Math.max(1, Number(sp.page) || 1);
   const { total, rows } = await ownerCustomers(ctx.selectedVenueIds, { q: sp.q, sort, page, pageSize: PAGE });
-  const now = Date.now();
+  const now = nowMs();
   return (
     <>
       <PageHeader title="Khách hàng" description="Khách đã đặt sân tại các cơ sở bạn đang xem. Thông tin liên hệ chỉ dùng để phục vụ đơn đặt." />

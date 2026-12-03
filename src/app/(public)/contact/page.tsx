@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { Mail, Phone, MapPin } from "lucide-react";
 import { ContactForm } from "@/components/domain/contact-form";
 import { Alert } from "@/components/ui/primitives";
@@ -18,7 +19,7 @@ export default async function ContactPage() {
           <li className="flex items-center gap-3"><Phone className="size-5 text-primary" aria-hidden />1900 0000 (số demo)</li>
           <li className="flex items-center gap-3"><MapPin className="size-5 text-primary" aria-hidden />Hà Nội, Việt Nam (địa chỉ minh họa)</li>
         </ul>
-        {user && <Alert tone="info" className="mt-6">Đã có tài khoản? Gửi yêu cầu trong <a className="font-semibold underline" href="/account/support">Trung tâm hỗ trợ</a> để chúng tôi gắn với đơn đặt của bạn.</Alert>}
+        {user && <Alert tone="info" className="mt-6">Đã có tài khoản? Gửi yêu cầu trong <Link className="font-semibold underline" href="/account/support">Trung tâm hỗ trợ</Link> để chúng tôi gắn với đơn đặt của bạn.</Alert>}
       </div>
       <ContactForm defaultName={user?.fullName} defaultEmail={user?.email ?? undefined} />
     </div>

@@ -1,5 +1,6 @@
 import "server-only";
-import { aiEnabled, getLlmClient, type LlmClient } from "./client";
+import { aiEnabled, aiModel, getLlmClient, type LlmClient } from "./client";
+import { budgetNotice, logAiUsage, reserveAiMessage } from "./budget";
 import { toolLoop } from "./loop";
 import { runTool, TOOL_DEFS, type ToolCtx } from "./tools";
 import { searchVenues } from "../services/search";
@@ -38,6 +39,7 @@ Nguyên tắc bắt buộc:
 /** Trợ lý khách: vòng lặp dùng chung + bộ công cụ tra cứu chỉ-đọc. */
 async function aiAnswer(history: ChatMessage[], ctx: ToolCtx, client: LlmClient, today: string): Promise<AssistantReply> {
   const r = await toolLoop({ client, system: buildSystemPrompt(today, !!ctx.user), tools: TOOL_DEFS, history, run: (name, input) => runTool(name, input, ctx) });
+  logAiUsage("assistant", aiModel(), r.usage);
   if (r.stop === "refusal") return { mode: "ai", answer: "Mình không thể hỗ trợ yêu cầu này. Bạn thử hỏi về sân, giờ trống hoặc chính sách đặt sân nhé.", toolsUsed: r.used };
   if (r.stop === "max_steps") return { mode: "ai", answer: "Mình cần quá nhiều bước để trả lời câu này. Bạn hỏi cụ thể hơn giúp mình nhé (ví dụ: tên sân + ngày + giờ).", toolsUsed: r.used };
   const cut = r.stop === "max_tokens" ? "\n\n(Câu trả lời bị cắt do quá dài — bạn hỏi cụ thể hơn giúp mình nhé.)" : "";
@@ -94,6 +96,8 @@ export async function askAssistant(input: AskInput): Promise<AssistantReply> {
   if (!last || last.role !== "user") return { mode: aiEnabledFor(input) ? "ai" : "demo", answer: "Bạn muốn hỏi gì về sân cầu lông?", toolsUsed: [] };
   const ctx: ToolCtx = { user: input.user, now: input.now };
   if (aiEnabledFor(input)) {
+    const budget = await reserveAiMessage(input.now); // hạn mức toàn hệ thống theo ngày: hết → chế độ cơ bản, KHÔNG gọi API
+    if (!budget.ok) return { mode: "demo", ...(await demoAnswer(last.content, ctx)), notice: budgetNotice(budget) };
     try {
       const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Ho_Chi_Minh" }).format(input.now ?? new Date());
       return await aiAnswer(history, ctx, input.client ?? getLlmClient(), today);

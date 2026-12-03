@@ -25,9 +25,9 @@ const empty = (ids: Scope) => ids !== null && ids.length === 0;
 /* ------------------------------------------------------------------ KPI ------------------------------------------------------------------ */
 export interface Kpis {
   total: number; completed: number; cancelled: number; rejected: number; expired: number; noShow: number; upcoming: number;
-  revenue: number; expected: number; discounts: number; platformFee: number; refunded: number;
+  revenue: number; expected: number; discounts: number; /** phần giảm giá do nền tảng chịu (đơn hoàn thành) — nền tảng bù cho chủ sân */ platformFunded: number; platformFee: number; refunded: number;
 }
-const ZERO_KPI: Kpis = { total: 0, completed: 0, cancelled: 0, rejected: 0, expired: 0, noShow: 0, upcoming: 0, revenue: 0, expected: 0, discounts: 0, platformFee: 0, refunded: 0 };
+const ZERO_KPI: Kpis = { total: 0, completed: 0, cancelled: 0, rejected: 0, expired: 0, noShow: 0, upcoming: 0, revenue: 0, expected: 0, discounts: 0, platformFunded: 0, platformFee: 0, refunded: 0 };
 
 export async function kpis(ids: Scope, range: Pick<DateRange, "from" | "to">): Promise<Kpis> {
   if (empty(ids)) return ZERO_KPI;
@@ -43,6 +43,7 @@ export async function kpis(ids: Scope, range: Pick<DateRange, "from" | "to">): P
       COALESCE(SUM(b.total_amount) FILTER (WHERE b.status = 'COMPLETED'), 0)::float8 AS "revenue",
       COALESCE(SUM(b.total_amount) FILTER (WHERE b.status IN ${LIVE}), 0)::float8 AS "expected",
       COALESCE(SUM(b.discount_amount) FILTER (WHERE b.status = 'COMPLETED'), 0)::float8 AS "discounts",
+      COALESCE(SUM(b.platform_funded_discount_amount) FILTER (WHERE b.status = 'COMPLETED'), 0)::float8 AS "platformFunded",
       COALESCE(SUM(b.platform_fee_amount) FILTER (WHERE b.status = 'COMPLETED'), 0)::float8 AS "platformFee",
       COALESCE(SUM(b.refunded_amount), 0)::float8 AS "refunded"
     FROM bookings b
@@ -265,6 +266,21 @@ export async function customerSummary(userId: string, today: string) {
 }
 
 /* ------------------------------------------------------------------ QUẢN TRỊ: toàn hệ thống ------------------------------------------------------------------ */
+export interface SubsidyRow { ownerProfileId: string; owner: string; bookings: number; amount: number }
+
+/**
+ * Khoản NỀN TẢNG PHẢI BÙ cho từng chủ sân: tổng phần giảm giá do mã phạm vi PLATFORM (gồm mã đổi điểm) trên đơn đã hoàn thành trong kỳ.
+ * Chỉ là số GHI SỔ để đối soát — hệ thống không giữ/chuyển tiền thật.
+ */
+export async function platformSubsidyByOwner(range: Pick<DateRange, "from" | "to">): Promise<SubsidyRow[]> {
+  const { from, to } = bounds(range);
+  return db.$queryRaw<SubsidyRow[]>`
+    SELECT o.id AS "ownerProfileId", o.business_name AS "owner", COUNT(b.id)::int AS "bookings", SUM(b.platform_funded_discount_amount)::float8 AS "amount"
+    FROM bookings b JOIN venues v ON v.id = b.venue_id JOIN owner_profiles o ON o.id = v.owner_profile_id
+    WHERE b.status = 'COMPLETED' AND b.platform_funded_discount_amount > 0 AND b.start_at >= ${from} AND b.start_at < ${to}
+    GROUP BY o.id, o.business_name ORDER BY "amount" DESC, o.business_name LIMIT 100`;
+}
+
 export interface VenueRank { venueId: string; venue: string; district: string; revenue: number; bookings: number; cancelRate: number | null }
 export interface Anomaly { severity: "high" | "medium" | "info"; title: string; detail: string; href?: string }
 
@@ -273,7 +289,7 @@ export async function adminReport(range: DateRange, now = new Date()) {
   const { from, to } = bounds(range);
   const bucket = bucketFor(range.days);
   const unit = Prisma.raw(bucket === "week" ? "'week'" : "'day'");
-  const [current, previous, series, occ, mix, split, ranks, users, userSeries, counts] = await Promise.all([
+  const [current, previous, series, occ, mix, split, ranks, users, userSeries, counts, subsidy] = await Promise.all([
     kpis(null, range), kpis(null, prev), revenueSeries(null, range, bucket), occupancy(null, range), customerMix(null, range), paymentSplit(null, range),
     db.$queryRaw<Array<{ venueId: string; venue: string; district: string; revenue: number; bookings: number; bad: number }>>`
       SELECT v.id AS "venueId", v.name AS "venue", v.district AS "district",
@@ -291,12 +307,13 @@ export async function adminReport(range: DateRange, now = new Date()) {
       SELECT to_char(date_trunc(${unit}, u.created_at AT TIME ZONE ${DEFAULT_TZ}), 'YYYY-MM-DD') AS "bucket", COUNT(*)::int AS "users"
       FROM users u WHERE u.created_at >= ${from} AND u.created_at < ${to} GROUP BY 1`,
     db.venue.groupBy({ by: ["status"], _count: true }),
+    platformSubsidyByOwner(range),
   ]);
   const ranking: VenueRank[] = ranks.map((r) => ({ venueId: r.venueId, venue: r.venue, district: r.district, revenue: r.revenue, bookings: r.bookings, cancelRate: pct(r.bad, r.bookings) }));
   const newUsers = fillSeries(userSeries.map((u) => ({ bucket: u.bucket, users: u.users })), range, bucket, { users: 0 });
   const decided = current.completed + current.noShow;
   return {
-    range, previous: { range: prev, kpis: previous }, kpis: current, series, occupancy: occ, customers: mix, payments: split, ranking, newUsers,
+    range, previous: { range: prev, kpis: previous }, kpis: current, series, occupancy: occ, customers: mix, payments: split, ranking, newUsers, subsidy: { total: current.platformFunded, byOwner: subsidy },
     users: users[0] ?? { total: 0, fresh: 0, customers: 0, owners: 0 },
     venues: Object.fromEntries(counts.map((c) => [c.status, c._count])) as Record<string, number>,
     rates: { cancel: pct(current.cancelled, current.total), noShow: pct(current.noShow, decided), avgOrder: current.completed ? Math.round(current.revenue / current.completed) : null },

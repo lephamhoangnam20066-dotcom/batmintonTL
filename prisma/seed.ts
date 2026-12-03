@@ -286,6 +286,11 @@ async function main() {
   const newCode = () => { let c: string; do { c = `BK-${randomCode(6)}`; } while (usedCodes.has(c)); usedCodes.add(c); return c; };
   let pendingCount = 0;
   let pendingPayCount = 0;
+  // Mỗi khách mẫu chỉ được seed tối đa 1 đơn đang chờ: seed gán khách ngẫu nhiên theo giờ chạy, nếu không có thể có khách chạm sẵn giới hạn
+  // 3 đơn chờ (maxActiveHoldsPerUser) và không đặt thêm được ngay sau khi seed (làm hỏng cả demo lẫn e2e).
+  const holdsBy = new Map<string, number>();
+  const holdOk = (id: string) => (holdsBy.get(id) ?? 0) < 1;
+  const addHold = (id: string) => holdsBy.set(id, (holdsBy.get(id) ?? 0) + 1);
 
   const startProb = (isoDow: number, minute: number): number => {
     const weekend = isoDow >= 6;
@@ -345,8 +350,8 @@ async function main() {
             const r = rng();
             status = r < 0.86 ? "COMPLETED" : r < 0.93 ? "CANCELLED" : r < 0.96 ? "NO_SHOW" : r < 0.98 ? (v.seed.mode === "MANUAL" ? "REJECTED" : "CANCELLED") : "EXPIRED";
           } else if (started) status = "IN_PROGRESS";
-          else if (v.seed.mode === "MANUAL" && pendingCount < 6 && off >= 0 && off <= 4 && rng() < 0.3) { status = "PENDING_CONFIRMATION"; pendingCount++; }
-          else if (v.seed.prepay && pendingPayCount < 4 && off >= 0 && off <= 3 && rng() < 0.2) { status = "PENDING_PAYMENT"; pendingPayCount++; }
+          else if (v.seed.mode === "MANUAL" && pendingCount < 6 && off >= 0 && off <= 4 && rng() < 0.3 && holdOk(cust.id)) { status = "PENDING_CONFIRMATION"; pendingCount++; addHold(cust.id); }
+          else if (v.seed.prepay && pendingPayCount < 4 && off >= 0 && off <= 3 && rng() < 0.2 && holdOk(cust.id)) { status = "PENDING_PAYMENT"; pendingPayCount++; addHold(cust.id); }
           else status = rng() < 0.04 ? "CANCELLED" : "CONFIRMED";
 
           const method: PaymentMethod = v.seed.prepay ? weighted([["BANK_TRANSFER", 0.4], ["DEMO_GATEWAY", 0.6]] as const) : weighted([["CASH", 0.55], ["BANK_TRANSFER", 0.25], ["DEMO_GATEWAY", 0.2]] as const);
@@ -558,8 +563,14 @@ async function main() {
   await prisma.matchParticipant.createMany({
     data: matches.flatMap((m) => [{ matchId: m.id, userId: m.hostId, role: "HOST" as const }, ...m.players.map((i) => ({ matchId: m.id, userId: c[i]!.id }))]),
   });
-  const group = await prisma.playerGroup.create({ data: { ownerId: c[0]!.id, name: "Hội cầu lông ĐH" } });
-  await prisma.playerGroupMember.createMany({ data: [8, 9, 10].map((i) => ({ groupId: group.id, userId: c[i]!.id })) });
+  const group = await prisma.playerGroup.create({ data: { ownerId: c[0]!.id, name: "Hội cầu lông ĐH", description: "Nhóm bạn đại học, đánh tối thứ 3 và thứ 6.", inviteCode: randomCode(10) } });
+  await prisma.playerGroupMember.createMany({ data: [0, 8, 9, 10].map((i) => ({ groupId: group.id, userId: c[i]!.id })) }); // chủ nhóm luôn là thành viên
+
+  // Giải đấu mẫu: đang mở đăng ký (4 đội đã duyệt, 1 đội chờ duyệt) để trang /tournaments có dữ liệu
+  const demoTournament = await prisma.tournament.create({ data: { organizerId: ownerUsers.owner1.id, venueId: vCG.id, name: "Giải Cầu Lông Mùa Đông Cầu Giấy", description: "Đánh đôi, loại trực tiếp. Mang theo vợt và tinh thần thể thao.", format: "SINGLE_ELIMINATION", startDate: new Date(`${addDaysToDateStr(TODAY, 10)}T00:00:00Z`), endDate: new Date(`${addDaysToDateStr(TODAY, 11)}T00:00:00Z`), entryFee: 200_000, maxTeams: 8, status: "OPEN" } });
+  // Lệ phí là MÔ PHỎNG (không có tiền thật): hai đội đã đóng (một qua cổng giả lập, một do ban tổ chức xác nhận), ba đội chưa đóng
+  const feeOf = (i: number) => i === 0 ? { feeStatus: "PAID" as const, feeMethod: "DEMO_GATEWAY" as const, feePaidAt: new Date() } : i === 1 ? { feeStatus: "PAID" as const, feeMethod: "ORGANIZER_CONFIRMED" as const, feePaidAt: new Date() } : { feeStatus: "UNPAID" as const, feeMethod: null, feePaidAt: null };
+  await prisma.tournamentTeam.createMany({ data: [["Rồng Vàng", "APPROVED"], ["Cú Đêm", "APPROVED"], ["Gió Núi", "APPROVED"], ["Mặt Trời Mới", "APPROVED"], ["Hạt Giống", "PENDING"]].map(([name, status], i) => ({ tournamentId: demoTournament.id, captainId: c[i + 1]!.id, name: name!, partnerName: `Đồng đội ${i + 1}`, status: status as "APPROVED" | "PENDING", feeAmount: 200_000, ...feeOf(i) })) });
 
   await prisma.supportTicket.createMany({
     data: [

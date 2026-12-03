@@ -7,6 +7,8 @@ import { featuredVenues, favoriteIds } from "@/server/services/venue-cards";
 import { VenueCard } from "@/components/domain/venue-card";
 import { SearchBar } from "@/components/domain/search-bar";
 import { NearbyVenues } from "@/components/domain/nearby-venues";
+import { HomeBanners } from "@/components/domain/home-banners";
+import { activeBanners } from "@/server/services/banners";
 import { Button } from "@/components/ui/button";
 import { Badge, Card } from "@/components/ui/primitives";
 import { todayInTz } from "@/lib/time";
@@ -17,13 +19,14 @@ export const dynamic = "force-dynamic";
 export default async function HomePage() {
   const [{ t }, user] = await Promise.all([getT(), getCurrentUser()]);
   const now = new Date();
-  const [venues, promos] = await Promise.all([
+  const [venues, promos, banners] = await Promise.all([
     featuredVenues(6),
     db.promotion.findMany({
       where: { isActive: true, isPublic: true, validFrom: { lte: now }, validTo: { gte: now } },
       orderBy: { validTo: "asc" },
       take: 3,
     }),
+    activeBanners(now),
   ]);
   const favs = await favoriteIds(user?.id, venues.map((v) => v.id));
   const steps = [
@@ -51,6 +54,8 @@ export default async function HomePage() {
           </form>
         </div>
       </section>
+
+      <HomeBanners banners={banners} />
 
       <section className="mx-auto max-w-7xl px-4 py-12 sm:px-6" aria-labelledby="featured">
         <div className="mb-6 flex items-end justify-between gap-4">

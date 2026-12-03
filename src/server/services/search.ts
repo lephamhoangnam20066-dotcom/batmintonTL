@@ -2,7 +2,7 @@ import "server-only";
 import { Prisma } from "@/generated/prisma/client";
 import { db } from "../db";
 import { toVenueCard, venueCardSelect } from "./venue-cards";
-import { selectRule, type PricingRuleInput } from "@/lib/pricing";
+import type { PricingRuleInput } from "@/lib/pricing";
 import { loadHolidays } from "./pricing-data";
 import { escapeLike } from "@/lib/search-params";
 import { normalizeVN } from "@/lib/text";

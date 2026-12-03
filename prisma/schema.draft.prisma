@@ -228,6 +228,38 @@ enum ParticipantStatus {
   REMOVED
 }
 
+enum MatchInvitationStatus {
+  PENDING
+  ACCEPTED
+  DECLINED
+}
+
+enum TournamentTeamStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  WITHDRAWN
+}
+
+/// Lệ phí giải đấu là MÔ PHỎNG: không có tiền thật đi qua nền tảng. UNPAID → PAID khi đội trưởng bấm "thanh toán giả lập"
+/// hoặc ban tổ chức xác nhận đã nhận (chuyển khoản/tiền mặt ngoài hệ thống).
+enum TournamentFeeStatus {
+  NOT_REQUIRED
+  UNPAID
+  PAID
+}
+
+enum TournamentFeeMethod {
+  DEMO_GATEWAY
+  ORGANIZER_CONFIRMED
+}
+
+enum TournamentMatchStatus {
+  PENDING // chờ đội thắng của các trận trước
+  READY // đã đủ hai đội, chờ nhập kết quả
+  DONE
+}
+
 enum TournamentStatus {
   DRAFT
   OPEN
@@ -288,7 +320,8 @@ model User {
   createdSlots        TimeSlot[]
   paymentsVerified    Payment[]
   refundsProcessed    Refund[]
-  createdPromotions   Promotion[]
+  createdPromotions   Promotion[]          @relation("PromotionCreatedBy")
+  issuedPromotions    Promotion[]          @relation("PromotionIssuedTo")
   promotionUsages     PromotionUsage[]
   loyaltyTransactions LoyaltyTransaction[]
   reviews             Review[]
@@ -303,6 +336,9 @@ model User {
   playerGroups        PlayerGroup[]
   groupMemberships    PlayerGroupMember[]
   organizedTournaments Tournament[]
+  tournamentTeams      TournamentTeam[]
+  invitationsReceived  MatchInvitation[] @relation("InvitationInvitee")
+  invitationsSent      MatchInvitation[] @relation("InvitationInviter")
   tickets             SupportTicket[]        @relation("TicketReporter")
   assignedTickets     SupportTicket[]        @relation("TicketAssignee")
   ticketMessages      TicketMessage[]
@@ -756,6 +792,7 @@ model Booking {
   // Tiền (VND, số nguyên)
   subtotalAmount    Int
   discountAmount    Int     @default(0)
+  platformFundedDiscountAmount Int @default(0) // phần giảm giá do NỀN TẢNG chịu (mã phạm vi PLATFORM, gồm mã đổi điểm) — nền tảng bù cho chủ sân; chụp lại lúc đặt
   totalAmount       Int
   paidAmount        Int     @default(0)
   refundedAmount    Int     @default(0)
@@ -949,18 +986,22 @@ model Promotion {
   isActive           Boolean        @default(true)
   isPublic           Boolean        @default(true)
   createdById        String?
+  issuedToUserId     String? // mã cá nhân (đổi từ điểm thưởng): chỉ người này dùng được
   createdAt          DateTime       @default(now())
   updatedAt          DateTime       @default(now()) @updatedAt
 
   ownerProfile OwnerProfile? @relation(fields: [ownerProfileId], references: [id], onDelete: Cascade)
   venue        Venue?        @relation(fields: [venueId], references: [id], onDelete: Cascade)
-  createdBy    User?         @relation(fields: [createdById], references: [id], onDelete: SetNull)
+  createdBy    User?         @relation("PromotionCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  issuedTo     User?         @relation("PromotionIssuedTo", fields: [issuedToUserId], references: [id], onDelete: Cascade)
 
   bookings Booking[]
   usages   PromotionUsage[]
+  loyaltyTransactions LoyaltyTransaction[]
 
   @@index([scope, isActive, validTo])
   @@index([ownerProfileId])
+  @@index([issuedToUserId])
   @@map("promotions")
 }
 
@@ -985,6 +1026,7 @@ model LoyaltyTransaction {
   id           String         @id @default(uuid(7))
   userId       String
   bookingId    String?
+  promotionId  String? // REDEEM: mã giảm giá đã phát hành cho lần đổi này
   type         LoyaltyTxnType
   points       Int
   balanceAfter Int
@@ -993,6 +1035,7 @@ model LoyaltyTransaction {
 
   user    User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   booking Booking? @relation(fields: [bookingId], references: [id], onDelete: SetNull)
+  promotion Promotion? @relation(fields: [promotionId], references: [id], onDelete: SetNull)
 
   @@unique([bookingId, type]) // mỗi đơn chỉ cộng điểm một lần (idempotent)
   @@index([userId, createdAt])
@@ -1164,6 +1207,7 @@ model Match {
   venue        Venue?             @relation(fields: [venueId], references: [id], onDelete: SetNull)
   booking      Booking?           @relation(fields: [bookingId], references: [id], onDelete: SetNull)
   participants MatchParticipant[]
+  invitations  MatchInvitation[]
 
   @@index([visibility, status, startAt])
   @@index([hostId])
@@ -1187,13 +1231,16 @@ model MatchParticipant {
 }
 
 model PlayerGroup {
-  id        String   @id @default(uuid(7))
-  ownerId   String
-  name      String
-  createdAt DateTime @default(now())
+  id          String   @id @default(uuid(7))
+  ownerId     String
+  name        String
+  description String?
+  inviteCode  String   @unique // bí mật: ai có mã thì vào được nhóm; chủ nhóm đổi mã để chặn người không mong muốn
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @default(now()) @updatedAt
 
   owner   User                @relation(fields: [ownerId], references: [id], onDelete: Cascade)
-  members PlayerGroupMember[]
+  members PlayerGroupMember[] // luôn gồm cả chủ nhóm
 
   @@index([ownerId])
   @@map("player_groups")
@@ -1212,14 +1259,32 @@ model PlayerGroupMember {
   @@map("player_group_members")
 }
 
-// Giải đấu: đã có trong schema theo đề xuất ban đầu, CHƯA có giao diện (P2).
+/// Lời mời vào trận: chủ trận mời người cùng nhóm bạn; mỗi người tối đa MỘT lời mời cho mỗi trận (không mời lại để tránh làm phiền).
+model MatchInvitation {
+  matchId     String
+  userId      String
+  invitedById String
+  status      MatchInvitationStatus @default(PENDING)
+  createdAt   DateTime              @default(now())
+  updatedAt   DateTime              @default(now()) @updatedAt
+
+  match     Match @relation(fields: [matchId], references: [id], onDelete: Cascade)
+  user      User  @relation("InvitationInvitee", fields: [userId], references: [id], onDelete: Cascade)
+  invitedBy User  @relation("InvitationInviter", fields: [invitedById], references: [id], onDelete: Cascade)
+
+  @@id([matchId, userId])
+  @@index([userId, status])
+  @@map("match_invitations")
+}
+
+/// Giải đấu loại trực tiếp (SINGLE_ELIMINATION). Lệ phí chỉ để thông tin — nền tảng KHÔNG thu hộ.
 model Tournament {
   id          String           @id @default(uuid(7))
   organizerId String
   venueId     String?
   name        String
   description String?
-  format      String
+  format      String // hiện chỉ SINGLE_ELIMINATION (CHECK ở DB)
   startDate   DateTime         @db.Date
   endDate     DateTime         @db.Date
   entryFee    Int              @default(0)
@@ -1228,11 +1293,63 @@ model Tournament {
   createdAt   DateTime         @default(now())
   updatedAt   DateTime         @default(now()) @updatedAt
 
-  organizer User   @relation(fields: [organizerId], references: [id], onDelete: Cascade)
-  venue     Venue? @relation(fields: [venueId], references: [id], onDelete: SetNull)
+  organizer User              @relation(fields: [organizerId], references: [id], onDelete: Cascade)
+  venue     Venue?            @relation(fields: [venueId], references: [id], onDelete: SetNull)
+  teams     TournamentTeam[]
+  matches   TournamentMatch[]
 
   @@index([status, startDate])
+  @@index([organizerId])
   @@map("tournaments")
+}
+
+model TournamentTeam {
+  id            String               @id @default(uuid(7))
+  tournamentId  String
+  captainId     String
+  name          String
+  partnerName   String? // người đánh cùng (đôi) — chỉ là tên, không cần có tài khoản
+  status        TournamentTeamStatus @default(PENDING)
+  feeAmount     Int                  @default(0) // lệ phí tại lúc đăng ký (chụp lại: ban tổ chức đổi lệ phí sau đó không ảnh hưởng)
+  feeStatus     TournamentFeeStatus  @default(NOT_REQUIRED)
+  feeMethod     TournamentFeeMethod?
+  feePaidAt     DateTime?
+  createdAt     DateTime             @default(now())
+  updatedAt     DateTime             @default(now()) @updatedAt
+
+  tournament Tournament        @relation(fields: [tournamentId], references: [id], onDelete: Cascade)
+  captain    User              @relation(fields: [captainId], references: [id], onDelete: Cascade)
+  asTeamA    TournamentMatch[] @relation("MatchTeamA")
+  asTeamB    TournamentMatch[] @relation("MatchTeamB")
+  wins       TournamentMatch[] @relation("MatchWinner")
+
+  @@index([tournamentId, status])
+  @@index([captainId])
+  @@map("tournament_teams")
+}
+
+/// Một trận trong sơ đồ. Vòng 1 là vòng đầu; trận (round, slot) đẩy đội thắng vào (round+1, slot/2).
+model TournamentMatch {
+  id           String                @id @default(uuid(7))
+  tournamentId String
+  round        Int
+  slot         Int
+  teamAId      String?
+  teamBId      String?
+  winnerId     String?
+  isBye        Boolean               @default(false) // vòng 1 chỉ có một đội: đi tiếp luôn
+  scoreText    String?
+  status       TournamentMatchStatus @default(PENDING)
+  playedAt     DateTime?
+  updatedAt    DateTime              @default(now()) @updatedAt
+
+  tournament Tournament      @relation(fields: [tournamentId], references: [id], onDelete: Cascade)
+  teamA      TournamentTeam? @relation("MatchTeamA", fields: [teamAId], references: [id], onDelete: SetNull)
+  teamB      TournamentTeam? @relation("MatchTeamB", fields: [teamBId], references: [id], onDelete: SetNull)
+  winner     TournamentTeam? @relation("MatchWinner", fields: [winnerId], references: [id], onDelete: SetNull)
+
+  @@unique([tournamentId, round, slot])
+  @@map("tournament_matches")
 }
 
 // ----------------------------- HỖ TRỢ -----------------------------

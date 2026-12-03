@@ -22,6 +22,7 @@ export const vi = {
   "nav.search": "Tìm sân",
   "nav.map": "Bản đồ",
   "nav.matches": "Trận đấu",
+  "nav.tournaments": "Giải đấu",
   "nav.pricing": "Ưu đãi",
   "nav.guide": "Hướng dẫn",
   "nav.login": "Đăng nhập",

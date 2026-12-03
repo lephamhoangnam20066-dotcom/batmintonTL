@@ -26,6 +26,7 @@ const trend = (cur: number, prev: number, upIsGood = true) => {
 };
 const NOTES = [
   "Mốc thời gian theo ngày chơi, giờ Việt Nam (UTC+7). Doanh thu = giá trị các đơn đã hoàn thành sau giảm giá — là tiền khách trả cho cơ sở, KHÔNG phải doanh thu của nền tảng.",
+  "Giảm giá của mã phạm vi NỀN TẢNG (gồm mã đổi điểm) do nền tảng chịu: chủ sân vẫn được tính đủ tiền sân và nền tảng \"phải bù\" phần giảm. Đây là số GHI SỔ để đối soát — hệ thống không giữ hay chuyển tiền thật.",
   "Phí nền tảng chỉ được ghi nhận trên đơn hoàn thành theo tỷ lệ đã chốt tại thời điểm đặt; hệ thống hiện chưa tự thu phí này (xem tài liệu triển khai).",
   "Công suất = giờ có khách ÷ giờ mở cửa của mọi sân đang hoạt động; giờ khóa bảo trì vẫn nằm trong mẫu số.",
   "Xếp hạng cơ sở chỉ gồm cơ sở đang công khai. Tỷ lệ hủy gồm đơn hủy, bị từ chối và hết hạn giữ chỗ.",
@@ -69,6 +70,11 @@ export default async function AdminReports({ searchParams }: { searchParams: Pro
           </ChartCard>
           <ChartCard title="Kết quả các đơn" table={{ caption: "Kết quả đơn", headers: ["Trạng thái", "Số đơn"], rows: [["Hoàn thành", k.completed], ["Sắp/đang diễn ra", k.upcoming], ["Hủy/từ chối/hết hạn", k.cancelled + k.rejected + k.expired], ["Vắng mặt", k.noShow]] }}>
             <SegmentedBar label="Kết quả các đơn" unit=" đơn" parts={[{ label: "Hoàn thành", value: k.completed }, { label: "Sắp/đang diễn ra", value: k.upcoming }, { label: "Hủy/từ chối/hết hạn", value: k.cancelled + k.rejected + k.expired }, { label: "Vắng mặt", value: k.noShow }]} />
+          </ChartCard>
+        </div>
+        <div className="grid gap-6 lg:grid-cols-2">
+          <ChartCard title="Nền tảng phải bù cho chủ sân" description={`Phần giảm giá của mã nền tảng/mã đổi điểm trên đơn đã hoàn thành — tổng ${formatVND(r.subsidy.total)}. Chỉ ghi sổ.`} table={{ caption: "Khoản nền tảng phải bù theo chủ sân", headers: ["Chủ sân", "Số đơn", "Phải bù"], rows: r.subsidy.byOwner.map((o) => [o.owner, o.bookings, formatVND(o.amount)]) }}>
+            <BarList items={r.subsidy.byOwner.slice(0, 8).map((o) => ({ label: o.owner, sub: `${o.bookings} đơn`, value: o.amount, display: formatVND(o.amount) }))} empty="Không có mã nền tảng nào được dùng trên đơn hoàn thành trong kỳ." />
           </ChartCard>
         </div>
       </div>

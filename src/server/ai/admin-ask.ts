@@ -1,5 +1,6 @@
 import "server-only";
-import { aiEnabled, getLlmClient, type LlmClient } from "./client";
+import { aiEnabled, aiModel, getLlmClient, type LlmClient } from "./client";
+import { budgetNotice, logAiUsage, reserveAiMessage } from "./budget";
 import { toolLoop } from "./loop";
 import { adminReport } from "../services/reports";
 import { fmtPct, resolveRange } from "@/lib/reports";
@@ -78,8 +79,11 @@ export async function demoAsk(question: string): Promise<AskReply> {
 export async function askAdmin(question: string, opts: { client?: LlmClient; enabled?: boolean } = {}): Promise<AskReply> {
   const q = question.trim().slice(0, 500);
   if (!(opts.enabled ?? aiEnabled())) return demoAsk(q);
+  const budget = await reserveAiMessage(); // dùng chung hạn mức toàn hệ thống với trợ lý khách hàng
+  if (!budget.ok) return { ...(await demoAsk(q)), notice: budgetNotice(budget) };
   try {
     const r = await toolLoop({ client: opts.client ?? getLlmClient(), system: SYSTEM, tools: ADMIN_TOOLS, history: [{ role: "user", content: q }], run: runAdminTool, maxSteps: 5 });
+    logAiUsage("admin", aiModel(), r.usage);
     if (r.stop === "refusal") return { mode: "ai", answer: "Mình không thể hỗ trợ yêu cầu này." };
     if (r.stop === "max_steps" || !r.text) return { mode: "ai", answer: "Mình chưa trả lời được câu này. Bạn hỏi cụ thể hơn (kỳ thời gian + chỉ số) nhé." };
     return { mode: "ai", answer: r.text, periodLabel: undefined };

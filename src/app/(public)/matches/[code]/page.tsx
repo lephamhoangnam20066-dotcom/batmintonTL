@@ -2,14 +2,16 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { CalendarDays, MapPin, Wallet } from "lucide-react";
+import { InvitePanel } from "@/components/domain/group-actions";
 import { MatchButtons, RemoveButton } from "@/components/domain/match-actions";
 import { ShareButton } from "@/components/domain/share-button";
 import { Alert, Badge, Card, CardContent, CardHeader, CardTitle } from "@/components/ui/primitives";
 import { Button } from "@/components/ui/button";
 import { getCurrentUser } from "@/server/auth/session";
 import { getMatch, SKILLS } from "@/server/services/matches";
+import { listInviteOptions } from "@/server/services/match-invitations";
 import { formatVND } from "@/lib/money";
-import { formatDateVi, formatMinutes, utcToLocal } from "@/lib/time";
+import { formatDateVi, formatMinutes, nowMs, utcToLocal } from "@/lib/time";
 
 export const dynamic = "force-dynamic";
 export async function generateMetadata({ params }: { params: Promise<{ code: string }> }): Promise<Metadata> {
@@ -26,8 +28,9 @@ export default async function MatchDetail({ params, searchParams }: { params: Pr
   if (!m) notFound();
   const start = utcToLocal(m.startAt), end = utcToLocal(m.endAt);
   const [label, tone] = STATUS[m.status];
-  const started = m.startAt.getTime() <= Date.now();
+  const started = m.startAt.getTime() <= nowMs();
   const canJoin = m.status === "OPEN" && !started;
+  const inviteGroups = user && m.isHost ? await listInviteOptions(user.id, m.code) : null;
   return (
     <div className="mx-auto max-w-3xl px-4 py-10 sm:px-6">
       {sp.new && <Alert tone="success" className="mb-4">Đã tạo trận! Chia sẻ liên kết này để mời bạn bè tham gia.</Alert>}
@@ -53,6 +56,7 @@ export default async function MatchDetail({ params, searchParams }: { params: Pr
       {!user ? <Button asChild size="lg"><Link href={`/login?next=${encodeURIComponent(`/matches/${m.code}`)}`}>Đăng nhập để tham gia</Link></Button>
         : m.status === "CANCELLED" || m.status === "FINISHED" || started ? <Alert tone="info">{m.status === "CANCELLED" ? "Trận này đã bị hủy." : "Trận này đã bắt đầu hoặc đã kết thúc."}</Alert>
         : <MatchButtons code={m.code} isHost={m.isHost} joined={m.joined} canJoin={canJoin} />}
+      {inviteGroups && <Card className="mt-6"><CardHeader><CardTitle>Mời bạn bè</CardTitle></CardHeader><CardContent><InvitePanel code={m.code} groups={inviteGroups} /></CardContent></Card>}
       {user && m.status === "FULL" && !m.joined && <Alert tone="warning" className="mt-3">Trận đã đủ người. Nếu có người rời, chỗ sẽ mở lại.</Alert>}
     </div>
   );

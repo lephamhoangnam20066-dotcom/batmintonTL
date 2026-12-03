@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { asUser, db, insertBooking, makeOwner, makeUser, makeVenue, resetDb } from "../helpers/db";
 import { addDaysToDateStr, localToUtc, todayInTz } from "@/lib/time";
 import { assertVenueAccess, ownerScope } from "@/server/auth/permissions";
-import { addVenueImage, createVenue, publishVenue, setFacilities, setOperatingHours, updateVenueInfo, updateVenuePolicy } from "@/server/services/venues";
+import { addVenueImage, createVenue, publishVenue, setFacilities, setOperatingHours, updateVenueInfo } from "@/server/services/venues";
 import { createBlock, createCourt, createPricingRule, createService, deleteCourt, deletePricingRule, removeBlock, setCourtStatus, updateCourt, updatePricingRule, updateService } from "@/server/services/catalog";
 import { approveOwner, createStaff, rejectOwner, setStaffActive, setUserStatus, setVenueSuspended, updateStaff } from "@/server/services/team";
 import { blockSchema, courtSchema, pricingRuleSchema, serviceSchema, staffSchema, venueInfoSchema } from "@/lib/validators/venue";

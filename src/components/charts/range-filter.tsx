@@ -44,7 +44,7 @@ export function ReportNotes({ items }: { items: string[] }) {
 
 export const OWNER_NOTES = [
   "Mốc thời gian theo ngày chơi, giờ Việt Nam (UTC+7).",
-  "Doanh thu = tổng tiền các đơn đã HOÀN THÀNH, sau giảm giá, chưa trừ phí nền tảng. “Đã đặt, chưa chơi” = đơn còn hiệu lực chưa diễn ra — chưa phải doanh thu.",
+  "Doanh thu = tổng tiền KHÁCH TRẢ trên các đơn đã HOÀN THÀNH (sau giảm giá), chưa trừ phí nền tảng. Phần giảm giá của mã do NỀN TẢNG chịu (mã nền tảng, mã đổi điểm) được nền tảng bù cho bạn — thẻ “Tiền khuyến mãi đã giảm” hiển thị phần đó; mã do bạn tạo thì bạn tự chịu. “Đã đặt, chưa chơi” = đơn còn hiệu lực chưa diễn ra — chưa phải doanh thu.",
   "Công suất = số giờ có khách (hoàn thành, vắng mặt, đã xác nhận, đang chơi) ÷ số giờ mở cửa của các sân. Giờ khóa bảo trì vẫn nằm trong mẫu số.",
   "Tỷ lệ hủy = đơn hủy ÷ tổng đơn có ngày chơi trong kỳ; tỷ lệ vắng mặt = đơn vắng mặt ÷ (hoàn thành + vắng mặt).",
   "Khách mới = lần đặt hiệu lực đầu tiên tại các cơ sở đang xem nằm trong kỳ; khách quay lại = đã đặt trước kỳ. Khách vãng lai (không tài khoản) đếm theo số đơn.",

@@ -9,7 +9,7 @@ import { getOwnerContext, resolveVenueId } from "@/server/services/owner-context
 import { listBlocks } from "@/server/services/catalog";
 import { removeBlockAction } from "@/server/actions/owner";
 import { db } from "@/server/db";
-import { addDaysToDateStr, isValidDateStr, todayInTz } from "@/lib/time";
+import { addDaysToDateStr, isValidDateStr, nowMs, todayInTz } from "@/lib/time";
 
 export const metadata: Metadata = { title: "Lịch & khung giờ" };
 
@@ -22,7 +22,7 @@ export default async function OwnerSchedule({ searchParams }: { searchParams: Pr
   const venue = await db.venue.findUniqueOrThrow({ where: { id: venueId }, select: { name: true, timezone: true, courts: { where: { status: { not: "INACTIVE" } }, orderBy: { sortOrder: "asc" }, select: { id: true, name: true } } } });
   const today = todayInTz(new Date(), venue.timezone);
   const date = sp.date && isValidDateStr(sp.date) ? sp.date : today;
-  const blocks = await listBlocks([venueId], new Date(), new Date(Date.now() + 90 * 86_400_000));
+  const blocks = await listBlocks([venueId], new Date(), new Date(nowMs() + 90 * 86_400_000));
   return (
     <>
       <PageHeader title="Lịch & khung giờ" description="Xem lịch từng sân theo ngày, khóa/mở khung giờ bảo trì hoặc sự kiện. Khóa dùng chung cơ chế chống trùng với đặt sân." />

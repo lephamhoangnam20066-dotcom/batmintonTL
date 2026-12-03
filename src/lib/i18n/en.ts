@@ -24,6 +24,7 @@ export const en: Partial<Record<MessageKey, string>> = {
   "nav.search": "Find courts",
   "nav.map": "Map",
   "nav.matches": "Matches",
+  "nav.tournaments": "Tournaments",
   "nav.pricing": "Offers",
   "nav.guide": "How it works",
   "nav.login": "Log in",

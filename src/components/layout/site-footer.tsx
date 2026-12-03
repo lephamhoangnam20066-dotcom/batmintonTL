@@ -21,7 +21,7 @@ export async function SiteFooter() {
           <Logo />
           <p className="mt-3 max-w-xs text-sm text-muted-foreground">{t("common.tagline")}</p>
         </div>
-        {col("Khám phá", [["/search", t("nav.search")], ["/map", t("nav.map")], ["/matches", t("nav.matches")], ["/pricing", t("nav.pricing")]])}
+        {col("Khám phá", [["/search", t("nav.search")], ["/map", t("nav.map")], ["/matches", t("nav.matches")], ["/tournaments", t("nav.tournaments")], ["/pricing", t("nav.pricing")]])}
         {col("Hỗ trợ", [["/guide", t("nav.guide")], ["/faq", t("footer.faq")], ["/contact", t("footer.contact")], ["/about", t("footer.about")]])}
         {col(t("footer.forOwners"), [["/register-owner", t("footer.registerOwner")], ["/page/terms", t("footer.terms")], ["/page/privacy", t("footer.privacy")], ["/page/cancellation-policy", "Chính sách hủy & hoàn tiền"]])}
       </div>

@@ -120,7 +120,7 @@ async function commissionBps(tx: Tx, ownerProfileId: string): Promise<number> {
 }
 
 /** Nhả các lượt GIỮ CHỖ đã hết hạn chồng lên khung giờ này, để người đặt sau không bị chặn bởi hold "ma" (chưa kịp được sweeper dọn). */
-async function releaseExpiredHolds(tx: Tx, courtId: string, startAt: Date, endAt: Date, now: Date) {
+export async function releaseExpiredHolds(tx: Tx, courtId: string, startAt: Date, endAt: Date, now: Date) {
   const stale = await tx.timeSlot.findMany({
     where: { courtId, isActive: true, kind: "BOOKING", holdExpiresAt: { lte: now }, startAt: { lt: endAt }, endAt: { gt: startAt } },
     select: { bookingDetail: { select: { bookingId: true } } },
@@ -168,10 +168,21 @@ interface PlaceParams {
   fallback: { name?: string; phone?: string; email?: string };
   /** Chủ sân/nhân viên tạo hộ khách: xác nhận ngay, bỏ quy tắc đặt trước tối thiểu */
   ownerMode?: boolean;
+  /** Đơn thuộc một chuỗi đặt định kỳ (xem services/series.ts) */
+  seriesId?: string;
+  /** Không gửi thông báo riêng cho đơn này (chuỗi định kỳ gửi MỘT thông báo tổng hợp) */
+  quiet?: boolean;
+}
+
+/** BR-15: khách vắng ≥ ngưỡng trong 90 ngày gần nhất bị buộc thanh toán trước. */
+export async function mustPrepayFor(tx: Tx | typeof db, customerId: string, now: Date): Promise<boolean> {
+  const profile = await tx.customerProfile.findUnique({ where: { userId: customerId }, select: { noShowCount: true, lastNoShowAt: true } });
+  const recent = profile?.lastNoShowAt && now.getTime() - profile.lastNoShowAt.getTime() < 90 * 86_400_000;
+  return !!profile && recent === true && profile.noShowCount >= PLATFORM_DEFAULTS.noShowThreshold;
 }
 
 /** Lõi tạo đơn: MỌI kiểm tra và ghi nằm trong một transaction; hàng rào chống trùng thật là INSERT vào sổ (EXCLUDE). */
-async function placeBooking(tx: Tx, p: PlaceParams): Promise<CreatedBooking> {
+export async function placeBooking(tx: Tx, p: PlaceParams): Promise<CreatedBooking> {
   const { input, now } = p;
   const bad = (code: ConstructorParameters<typeof AppError>[0], msg: string) => new AppError(code, msg);
 
@@ -203,9 +214,7 @@ async function placeBooking(tx: Tx, p: PlaceParams): Promise<CreatedBooking> {
   if (p.customerId && !p.ownerMode) {
     const holds = await tx.booking.count({ where: { customerId: p.customerId, status: { in: ["PENDING_CONFIRMATION", "PENDING_PAYMENT"] } } });
     if (holds >= PLATFORM_DEFAULTS.maxActiveHoldsPerUser) throw bad("POLICY", `Bạn đang có ${holds} đơn chờ xác nhận/thanh toán (tối đa ${PLATFORM_DEFAULTS.maxActiveHoldsPerUser}). Hãy hoàn tất hoặc hủy bớt trước khi đặt thêm.`);
-    const profile = await tx.customerProfile.findUnique({ where: { userId: p.customerId }, select: { noShowCount: true, lastNoShowAt: true } });
-    const recent = profile?.lastNoShowAt && now.getTime() - profile.lastNoShowAt.getTime() < 90 * 86_400_000;
-    mustPrepay = !!profile && recent === true && profile.noShowCount >= PLATFORM_DEFAULTS.noShowThreshold;
+    mustPrepay = await mustPrepayFor(tx, p.customerId, now);
   }
 
   // Phương thức thanh toán theo cấu hình cơ sở
@@ -261,9 +270,9 @@ async function placeBooking(tx: Tx, p: PlaceParams): Promise<CreatedBooking> {
   const dateLabel = formatDateVi(win.startAt, venue.timezone);
   const booking = await tx.booking.create({
     data: {
-      code, customerId: p.customerId, venueId: venue.id, status, paymentStatus: "UNPAID", paymentMethod: method, source: p.ownerMode ? "OWNER_MANUAL" : "WEB",
+      code, customerId: p.customerId, venueId: venue.id, seriesId: p.seriesId ?? null, status, paymentStatus: "UNPAID", paymentMethod: method, source: p.ownerMode ? "OWNER_MANUAL" : "WEB",
       startAt: win.startAt, endAt: win.endAt, contactName, contactPhone, contactEmail: input.contactEmail?.trim().toLowerCase() || p.fallback.email || null, note: input.note?.trim() || null,
-      subtotalAmount: subtotal, discountAmount: discount, totalAmount: total, promotionId: promo?.promotionId ?? null, promotionCode: promo?.code ?? null,
+      subtotalAmount: subtotal, discountAmount: discount, platformFundedDiscountAmount: promo?.scope === "PLATFORM" ? discount : 0, totalAmount: total, promotionId: promo?.promotionId ?? null, promotionCode: promo?.code ?? null,
       platformFeeBps: await commissionBps(tx, venue.ownerProfileId), confirmedAt: status === "CONFIRMED" ? now : null,
       details: {
         create: [
@@ -287,7 +296,8 @@ async function placeBooking(tx: Tx, p: PlaceParams): Promise<CreatedBooking> {
   ] });
   await writeAudit({ actorId: p.actorUserId, actorSide: p.side, action: "booking.create", entityType: "booking", entityId: booking.id, venueId: venue.id, ownerProfileId: venue.ownerProfileId, after: { code, status, total, court: court.name, start: win.startAt.toISOString(), method } }, tx);
 
-  // Thông báo
+  // Thông báo (chuỗi định kỳ: gửi một thông báo tổng hợp ở tầng trên)
+  if (p.quiet) return { id: booking.id, code, status, totalAmount: total, holdExpiresAt: holdUntil };
   const when = `${dateLabel} ${localRangeLabel(win.startAt, win.endAt, venue.timezone)}`;
   await notify({
     userIds: await venueStaffUserIds(venue.id, "booking.manage", tx), category: "BOOKING", type: "booking.created",
@@ -427,7 +437,7 @@ export async function previewCancellation(user: SessionUser, bookingId: string, 
   return { ...decision, paid, canCancel: cancellable && b.startAt > now, reason: !cancellable ? "Đơn ở trạng thái này không thể hủy." : b.startAt <= now ? "Lượt chơi đã bắt đầu." : undefined };
 }
 
-export async function cancelBooking(user: SessionUser, bookingId: string, reason?: string): Promise<{ refunded: number; percent: number }> {
+export async function cancelBooking(user: SessionUser, bookingId: string, reason?: string, opts: { quiet?: boolean } = {}): Promise<{ refunded: number; percent: number }> {
   return db.$transaction(async (tx) => {
     const b = await lockBooking(tx, bookingId);
     if (b.customerId !== user.id) throw new AppError("NOT_FOUND", "Không tìm thấy đơn đặt.");
@@ -440,6 +450,7 @@ export async function cancelBooking(user: SessionUser, bookingId: string, reason
     await transitionBooking(tx, bookingId, "CANCELLED", { actorSide: "CUSTOMER", actorUserId: user.id, reason: reason?.trim() || "Khách hủy", now });
     const refunded = await refundForCancellation(tx, bookingId, decision, `Khách hủy — hoàn ${decision.percent}% theo chính sách`, null);
     await writeAudit({ actorId: user.id, actorSide: "CUSTOMER", action: "booking.cancel", entityType: "booking", entityId: bookingId, venueId: b.venueId, ownerProfileId: venue.ownerProfileId, after: { percent: decision.percent, refunded, fee: paid - refunded } }, tx);
+    if (opts.quiet) return { refunded, percent: decision.percent };
     await notify({ userIds: await venueStaffUserIds(b.venueId, "booking.manage", tx), category: "BOOKING", type: "booking.cancelled_by_customer", title: "Khách đã hủy đơn", body: `Đơn ${b.code} (${b.contactName}) đã bị hủy${reason ? `: ${reason}` : ""}. Khung giờ đã được nhả.`, href: `/owner/bookings?code=${b.code}` }, tx);
     await notify({ userIds: [user.id], category: "BOOKING", type: "booking.cancelled", title: "Đã hủy đơn đặt sân", body: `Đơn ${b.code} đã hủy.${paid > 0 ? ` Hoàn ${formatVND(refunded)} (${decision.percent}%).` : ""}`, href: `/account/bookings/${b.code}` }, tx);
     return { refunded, percent: decision.percent };

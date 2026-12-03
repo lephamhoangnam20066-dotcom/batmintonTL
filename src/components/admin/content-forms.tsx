@@ -3,7 +3,8 @@
 import { ActionButton, ActionForm, FFCheckbox, FFInput, FFSelect, FFTextarea } from "@/components/ui/action-form";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogTrigger } from "@/components/ui/overlay";
-import { deleteFaqAction, retryEmailAction, saveFaqAction, savePageAction, saveSettingAction } from "@/server/actions/admin-tools";
+import { deleteBannerAction, deleteFaqAction, retryEmailAction, saveBannerAction, saveFaqAction, savePageAction, saveSettingAction } from "@/server/actions/admin-tools";
+import { Field, Input } from "@/components/ui/form";
 
 import { FAQ_CATEGORIES } from "@/lib/faq";
 
@@ -41,6 +42,33 @@ export function FaqDialog({ item }: { item?: { id: string; category: string; que
   );
 }
 
+export function BannerDialog({ banner }: { banner?: { id: string; title: string; subtitle: string | null; linkUrl: string | null; imageUrl: string | null; sortOrder: number; isActive: boolean; startsOn: string; endsOn: string } }) {
+  return (
+    <Dialog>
+      <DialogTrigger asChild>{banner ? <Button size="sm" variant="outline">Sửa</Button> : <Button>Thêm banner</Button>}</DialogTrigger>
+      <DialogContent title={banner ? "Sửa banner" : "Thêm banner trang chủ"} description="Banner đang bật và nằm trong khoảng ngày hiển thị sẽ xuất hiện ở trang chủ (tối đa 4 banner đầu theo thứ tự).">
+        <ActionForm action={saveBannerAction} submit="Lưu banner">
+          {banner && <input type="hidden" name="id" value={banner.id} />}
+          <FFInput name="title" label="Tiêu đề" required defaultValue={banner?.title} maxLength={80} />
+          <FFInput name="subtitle" label="Mô tả ngắn" defaultValue={banner?.subtitle} maxLength={160} />
+          <FFInput name="linkUrl" label="Liên kết khi bấm vào" defaultValue={banner?.linkUrl} maxLength={500} placeholder="/search hoặc https://…" hint="Đường dẫn trong site (bắt đầu bằng “/”) hoặc địa chỉ https://. Để trống nếu không cần." />
+          <Field label="Ảnh banner (JPG, PNG, WebP, GIF — tối đa 5MB)" name="image" hint={banner?.imageUrl ? "Đã có ảnh. Chọn tệp mới để thay thế." : "Không bắt buộc. Nên dùng ảnh ngang, tỉ lệ khoảng 3:1."}>
+            <Input type="file" accept="image/jpeg,image/png,image/webp,image/gif" className="h-auto py-2" />
+          </Field>
+          {banner?.imageUrl && <FFCheckbox name="removeImage" label="Gỡ ảnh hiện tại (nếu không chọn ảnh mới)" />}
+          <div className="grid gap-4 sm:grid-cols-2">
+            <FFInput name="startsOn" label="Hiển thị từ ngày" type="date" defaultValue={banner?.startsOn} hint="Để trống = ngay lập tức." />
+            <FFInput name="endsOn" label="Đến hết ngày" type="date" defaultValue={banner?.endsOn} hint="Để trống = không giới hạn." />
+          </div>
+          <FFInput name="sortOrder" label="Thứ tự (nhỏ hiển thị trước)" type="number" min={0} max={999} defaultValue={banner?.sortOrder ?? 0} />
+          <FFCheckbox name="isActive" label="Đang bật" defaultChecked={banner?.isActive ?? true} />
+        </ActionForm>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+export const DeleteBannerButton = ({ id }: { id: string }) => <ActionButton action={deleteBannerAction} fields={{ id }} confirm="Xóa banner này (và ảnh đã tải lên)?" variant="ghost">Xóa</ActionButton>;
 export const DeleteFaqButton = ({ id }: { id: string }) => <ActionButton action={deleteFaqAction} fields={{ id }} confirm="Xóa câu hỏi này?" variant="ghost">Xóa</ActionButton>;
 export const RetryEmailButton = ({ id }: { id: string }) => <ActionButton action={retryEmailAction} fields={{ id }} variant="outline">Gửi lại</ActionButton>;
 

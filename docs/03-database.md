@@ -14,6 +14,7 @@ prisma/schema.prisma              ← SINH TỰ ĐỘNG: thêm @map snake_case, 
 prisma/migrations/
   20261202152944_init_schema/             ← bảng, enum, FK, index (Prisma sinh)
   20261202153000_integrity_constraints/   ← EXCLUDE, CHECK, trigger, GIN, partial index (viết tay)
+  20261204000000_loyalty_redeem_vouchers/ ← mã cá nhân từ đổi điểm: promotions.issued_to_user_id, loyalty_transactions.promotion_id, CHECK promotions_personal_shape (viết tay)
 ```
 
 - **Quy ước**: bảng `snake_case` số nhiều; cột `snake_case`; khóa chính `uuid` (UUIDv7, sinh phía client → sắp theo thời gian, tốt cho index); tiền là `integer` VND; thời gian là `timestamptz(3)` (UTC).
@@ -34,12 +35,14 @@ prisma/migrations/
 | `booking_series` | Đặt định kỳ hàng tuần |
 | `loyalty_transactions` | Sổ cái điểm thưởng (idempotent theo đơn) |
 | `notification_preferences`, `email_outbox` | Tùy chỉnh thông báo; hàng đợi email (chế độ demo ghi tại đây) |
-| `player_groups`, `player_group_members` | "Nhóm bạn" |
+| `player_groups`, `player_group_members` | "Nhóm bạn" (mã mời 10 ký tự duy nhất, có CHECK dạng mã) |
+| `match_invitations` | Lời mời vào trận (mỗi người một lời mời mỗi trận; CHECK không tự mời mình) |
+| `tournaments`, `tournament_teams`, `tournament_matches` | Giải đấu loại trực tiếp: đội đăng ký, sơ đồ từng trận (duy nhất theo `(giải, vòng, ô)`) |
 | `ticket_messages` | Hội thoại trong yêu cầu hỗ trợ |
 | `rate_limits` | Chống spam đúng trên serverless |
 | `platform_settings`, `banners`, `faq_items`, `static_pages` | Cấu hình nền tảng & CMS |
 
-**Khác biệt có chủ đích so với đề xuất** (lý do ở `docs/01` mục 7): `time_slots` là *sổ chiếm chỗ* chứ không sinh sẵn mọi khung giờ; `bookings` tách `status` và `payment_status`; `tournaments` có bảng nhưng chưa có giao diện (P2).
+**Khác biệt có chủ đích so với đề xuất** (lý do ở `docs/01` mục 7): `time_slots` là *sổ chiếm chỗ* chứ không sinh sẵn mọi khung giờ; `bookings` tách `status` và `payment_status`; giải đấu (P2) chỉ có dạng loại trực tiếp.
 
 ## 3. Sơ đồ quan hệ (ERD)
 
@@ -207,6 +210,8 @@ erDiagram
   owner_profiles ||--o{ promotions : "mã của chủ sân"
   venues ||--o{ promotions : "mã theo cơ sở"
   users ||--o{ loyalty_transactions : "sổ điểm"
+  users ||--o{ promotions : "mã cá nhân (issued_to_user_id)"
+  promotions ||--o{ loyalty_transactions : "đổi điểm (promotion_id)"
   bookings ||--o{ loyalty_transactions : ""
 
   payments {
@@ -225,6 +230,7 @@ erDiagram
     enum scope "PLATFORM|OWNER"
     int used_count "CHECK <= usage_limit_total"
     int usage_limit_per_user
+    uuid issued_to_user_id "NULL = mã thường; có giá trị = mã cá nhân từ đổi điểm (PLATFORM, không công khai, 1 lượt)"
   }
 ```
 
@@ -248,9 +254,15 @@ erDiagram
   users ||--o{ match_participants : ""
   users ||--o{ player_groups : ""
   player_groups ||--o{ player_group_members : ""
+  matches ||--o{ match_invitations : ""
+  users ||--o{ match_invitations : "người được mời"
   users ||--o{ support_tickets : "người gửi"
   support_tickets ||--o{ ticket_messages : ""
-  venues ||--o{ tournaments : "P2 - chưa có UI"
+  venues ||--o{ tournaments : "cơ sở tổ chức (tùy chọn)"
+  users ||--o{ tournaments : "ban tổ chức"
+  tournaments ||--o{ tournament_teams : ""
+  tournaments ||--o{ tournament_matches : ""
+  tournament_teams ||--o{ tournament_matches : "đội A / đội B / thắng"
 ```
 
 ### 3.6 Nền tảng & vận hành
@@ -301,12 +313,15 @@ Row-Level Security của PostgreSQL **chưa dùng ở MVP** (cần đặt biến
 
 ## 7. Dữ liệu mẫu (seed)
 
-`prisma/seed.ts` — chạy lại được (idempotent), tạo: vai trò, tiện ích, ngày lễ, tài khoản mẫu (admin/chủ sân/nhân viên/khách), cơ sở nhiều quận ở Hà Nội & TP.HCM, sân, giờ hoạt động, bảng giá cao/thấp điểm & cuối tuần/lễ, mã khuyến mãi, lịch sử đặt sân để dashboard có số liệu, đánh giá. **Tất cả cơ sở/tên doanh nghiệp là hư cấu**; địa chỉ/tọa độ chỉ gần đúng theo quận.
+`prisma/seed.ts` — chạy lại được (idempotent), tạo: vai trò, tiện ích, ngày lễ, tài khoản mẫu (admin/chủ sân/nhân viên/khách), cơ sở nhiều quận ở Hà Nội & TP.HCM, sân, giờ hoạt động, bảng giá cao/thấp điểm & cuối tuần/lễ, mã khuyến mãi, lịch sử đặt sân để dashboard có số liệu, đánh giá. Mỗi khách mẫu được seed tối đa 1 đơn đang chờ (để không ai chạm sẵn giới hạn 3 đơn chờ); số đơn mẫu phụ thuộc giờ chạy seed. **Tất cả cơ sở/tên doanh nghiệp là hư cấu**; địa chỉ/tọa độ chỉ gần đúng theo quận.
 
 ## 8. Ghi chú as-built (sau GĐ12)
 
-- **51 bảng ứng dụng**, 4 migration: `init_schema`, `integrity_constraints` (EXCLUDE, CHECK, trigger viết tay), `reference_data` (vai trò, tiện ích, cấu hình — phải nằm trong migration vì seed bị chặn ở production), `booking_start_at_idx` (chỉ mục `bookings(start_at)` cho báo cáo theo ngày chơi; chỉ mục riêng phần `bookings_confirmed_start_idx` được giữ). `prisma migrate diff` không báo lệch.
-- **Bảng có trong ERD nhưng chưa có mã ứng dụng**: `booking_series`, `tournaments` (không ai ghi/đọc); `player_groups`/`player_group_members` và `banners` chỉ được seed.
+- **54 bảng ứng dụng** (51 ở GĐ12 + `match_invitations`, `tournament_teams`, `tournament_matches` sau đó), 4 migration nền: `init_schema`, `integrity_constraints` (EXCLUDE, CHECK, trigger viết tay), `reference_data` (vai trò, tiện ích, cấu hình — phải nằm trong migration vì seed bị chặn ở production), `booking_start_at_idx` (chỉ mục `bookings(start_at)` cho báo cáo theo ngày chơi; chỉ mục riêng phần `bookings_confirmed_start_idx` được giữ). `prisma migrate diff` không báo lệch.
+- **Đổi điểm** (migration `loyalty_redeem_vouchers`, sau 4 migration trên): CHECK dùng `COALESCE(usage_limit_total,0)=1` vì CHECK coi NULL là đạt — `usage_limit_total = 1` để lọt mã không giới hạn. `banners` đã có quản trị + hiển thị trang chủ; `booking_series` đã được dùng cho đặt định kỳ (`bookings.series_id`, không cần migration).
+- **Nhóm bạn, lời mời, giải đấu** (migration `20261205000000_groups_invitations_tournaments`, viết tay từ `prisma migrate diff`, đã kiểm không lệch schema): thêm enum `match_invitation_status`, `tournament_team_status`, `tournament_match_status`; cột `player_groups.description`; bảng `match_invitations`, `tournament_teams`, `tournament_matches`. Ràng buộc ở DB: mã mời `^[0-9A-Z]{10}$` duy nhất; `tournaments_format_ok` (chỉ `SINGLE_ELIMINATION`), số đội 2–32, lệ phí 0–10.000.000, ngày kết thúc ≥ ngày bắt đầu; chỉ mục duy nhất từng phần trên `tournament_teams` — một đội trưởng một đội còn hiệu lực/giải và tên đội duy nhất theo `lower(name)` (chỉ phân biệt hoa/thường theo locale DB, nên ứng dụng kiểm thêm không phân biệt dấu); `tournament_matches` duy nhất theo `(giải, vòng, ô)` kèm CHECK hình dạng trận miễn đấu. Dữ liệu mẫu: một nhóm có mã mời và một giải “Giải Cầu Lông Mùa Đông Cầu Giấy” đang mở đăng ký (một số đội mẫu có lệ phí mô phỏng đã đóng/chưa đóng).
+- **Lệ phí giải đấu mô phỏng** (migration `20261206000000_tournament_team_fee`, không đổi số bảng): enum `tournament_fee_status` (`NOT_REQUIRED`/`UNPAID`/`PAID`) và `tournament_fee_method` (`DEMO_GATEWAY`/`ORGANIZER_CONFIRMED`); cột `tournament_teams.fee_amount`, `fee_status`, `fee_method`, `fee_paid_at`; backfill từ `tournaments.entry_fee`; CHECK `tournament_teams_fee_amount_ok` (0–10.000.000), `tournament_teams_fee_required_ok` (`NOT_REQUIRED` ⇔ số tiền 0), `tournament_teams_fee_paid_ok` (`PAID` ⇔ có `fee_paid_at` và `fee_method`). Chỉ là ghi nhận trạng thái — không có giao dịch tiền thật.
+- **Chi phí mã nền tảng** (migration `20261207000000_platform_funded_discount`): cột `bookings.platform_funded_discount_amount` (mặc định 0, backfill từ các đơn dùng khuyến mãi phạm vi PLATFORM) với CHECK `bookings_platform_funded_ok` (0 ≤ giá trị ≤ `discount_amount`); báo cáo cộng theo đơn `COMPLETED` để hiển thị “nền tảng phải bù cho chủ sân” (BR-29). Cả hai migration đã kiểm trên DB trống: `migrate deploy` rồi `migrate diff --exit-code` không lệch schema (Prisma không thấy CHECK nên các CHECK được kiểm bằng test tích hợp).
 - **Kiểm chứng**: 48 ca SQL (`npm run test:db`) cho EXCLUDE/CHECK/trigger; test đột biến chứng minh ràng buộc ở DB (không chỉ kiểm tra ứng dụng) chặn đặt trùng và rò rỉ giữa chủ sân. `EXPLAIN` trên ~5.000 đơn cho các truy vấn báo cáo/tìm kiếm — **chưa thử ở quy mô lớn hơn.**
 - **Báo cáo**: tính theo múi giờ `Asia/Ho_Chi_Minh` và theo **ngày chơi** (`start_at`); doanh thu = chỉ đơn `COMPLETED`; công suất = phút đã đặt / phút mở cửa.
 - **Sao lưu/khôi phục**: `scripts/backup.sh`/`restore.sh` (`pg_dump -Fc` + sha256) — đã diễn tập khôi phục vào DB trống, số dòng khớp, ràng buộc chống trùng còn nguyên.

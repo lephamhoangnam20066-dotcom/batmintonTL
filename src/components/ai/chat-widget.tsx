@@ -25,17 +25,22 @@ function ChatText({ text }: { text: string }) {
   return <>{out}</>;
 }
 
+/** Khôi phục hội thoại trong phiên. Server luôn trả [] (không có sessionStorage); khung chat đóng khi hydrate nên không gây lệch giao diện. */
+function readStored(): Msg[] {
+  if (typeof window === "undefined") return [];
+  try { const raw = sessionStorage.getItem(KEY); return raw ? (JSON.parse(raw) as Msg[]) : []; } catch { return []; }
+}
+
 /** Trợ lý trò chuyện nổi. Không thể đặt sân thay người dùng — chỉ tra cứu dữ liệu thật và đưa liên kết. */
 export function ChatWidget() {
   const [open, setOpen] = React.useState(false);
-  const [msgs, setMsgs] = React.useState<Msg[]>([]);
+  const [msgs, setMsgs] = React.useState<Msg[]>(readStored);
   const [busy, setBusy] = React.useState(false);
   const [mode, setMode] = React.useState<"ai" | "demo" | null>(null);
   const [error, setError] = React.useState<string | null>(null);
   const inputRef = React.useRef<HTMLTextAreaElement>(null);
   const endRef = React.useRef<HTMLDivElement>(null);
 
-  React.useEffect(() => { try { const raw = sessionStorage.getItem(KEY); if (raw) setMsgs(JSON.parse(raw) as Msg[]); } catch { /* không có sessionStorage: bỏ qua */ } }, []);
   React.useEffect(() => { try { sessionStorage.setItem(KEY, JSON.stringify(msgs.slice(-20))); } catch { /* bỏ qua */ } endRef.current?.scrollIntoView({ block: "end" }); }, [msgs, open]);
   React.useEffect(() => {
     if (!open) return;

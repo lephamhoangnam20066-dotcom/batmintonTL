@@ -83,6 +83,11 @@ export function utcToLocal(date: Date, tz: string = DEFAULT_TZ): LocalParts {
   };
 }
 
+/** Mốc thời gian hiện tại (ms). Tách thành hàm để trang server gọi "đồng hồ" qua một điểm duy nhất (dễ kiểm thử, không gọi Date.now() trực tiếp trong render). */
+export function nowMs(): number {
+  return Date.now();
+}
+
 export function todayInTz(now: Date = new Date(), tz: string = DEFAULT_TZ): string {
   return utcToLocal(now, tz).dateStr;
 }

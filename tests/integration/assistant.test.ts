@@ -13,10 +13,14 @@ const venue = (o: object = {}) => makeVenue({ ownerProfileId: owner.profile.id, 
 const user = async () => asUser((await makeUser()).id);
 const U = (content: string): ChatMessage => ({ role: "user", content });
 
+// Yêu cầu gửi tới LLM được ghi lại để kiểm tra; hình dạng khác nhau theo từng kịch bản nên khai báo lỏng có chủ đích.
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type Req = Record<string, any>;
+
 /** Client giả: trả lần lượt các phản hồi đã kịch bản hóa và ghi lại mọi yêu cầu. */
 function fakeClient(responses: Array<Record<string, unknown>>) {
-  const calls: Array<Record<string, any>> = [];
-  const create = vi.fn(async (params: Record<string, any>) => { calls.push(JSON.parse(JSON.stringify(params))); const r = responses.shift(); if (!r) throw new Error("hết kịch bản"); if (r.__throw) throw r.__throw; return r; });
+  const calls: Req[] = [];
+  const create = vi.fn(async (params: Req) => { calls.push(JSON.parse(JSON.stringify(params))); const r = responses.shift(); if (!r) throw new Error("hết kịch bản"); if (r.__throw) throw r.__throw; return r; });
   return { client: { beta: { messages: { create } } } as unknown as LlmClient, calls, create };
 }
 const text = (t: string, stop = "end_turn") => ({ content: [{ type: "text", text: t }], stop_reason: stop, usage: {} });
