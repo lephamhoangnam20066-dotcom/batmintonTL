@@ -228,6 +228,25 @@ enum ParticipantStatus {
   REMOVED
 }
 
+enum MatchInvitationStatus {
+  PENDING
+  ACCEPTED
+  DECLINED
+}
+
+enum TournamentTeamStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  WITHDRAWN
+}
+
+enum TournamentMatchStatus {
+  PENDING // chờ đội thắng của các trận trước
+  READY // đã đủ hai đội, chờ nhập kết quả
+  DONE
+}
+
 enum TournamentStatus {
   DRAFT
   OPEN
@@ -304,6 +323,9 @@ model User {
   playerGroups        PlayerGroup[]
   groupMemberships    PlayerGroupMember[]
   organizedTournaments Tournament[]
+  tournamentTeams      TournamentTeam[]
+  invitationsReceived  MatchInvitation[] @relation("InvitationInvitee")
+  invitationsSent      MatchInvitation[] @relation("InvitationInviter")
   tickets             SupportTicket[]        @relation("TicketReporter")
   assignedTickets     SupportTicket[]        @relation("TicketAssignee")
   ticketMessages      TicketMessage[]
@@ -1171,6 +1193,7 @@ model Match {
   venue        Venue?             @relation(fields: [venueId], references: [id], onDelete: SetNull)
   booking      Booking?           @relation(fields: [bookingId], references: [id], onDelete: SetNull)
   participants MatchParticipant[]
+  invitations  MatchInvitation[]
 
   @@index([visibility, status, startAt])
   @@index([hostId])
@@ -1194,13 +1217,16 @@ model MatchParticipant {
 }
 
 model PlayerGroup {
-  id        String   @id @default(uuid(7))
-  ownerId   String
-  name      String
-  createdAt DateTime @default(now())
+  id          String   @id @default(uuid(7))
+  ownerId     String
+  name        String
+  description String?
+  inviteCode  String   @unique // bí mật: ai có mã thì vào được nhóm; chủ nhóm đổi mã để chặn người không mong muốn
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @default(now()) @updatedAt
 
   owner   User                @relation(fields: [ownerId], references: [id], onDelete: Cascade)
-  members PlayerGroupMember[]
+  members PlayerGroupMember[] // luôn gồm cả chủ nhóm
 
   @@index([ownerId])
   @@map("player_groups")
@@ -1219,14 +1245,32 @@ model PlayerGroupMember {
   @@map("player_group_members")
 }
 
-// Giải đấu: đã có trong schema theo đề xuất ban đầu, CHƯA có giao diện (P2).
+/// Lời mời vào trận: chủ trận mời người cùng nhóm bạn; mỗi người tối đa MỘT lời mời cho mỗi trận (không mời lại để tránh làm phiền).
+model MatchInvitation {
+  matchId     String
+  userId      String
+  invitedById String
+  status      MatchInvitationStatus @default(PENDING)
+  createdAt   DateTime              @default(now())
+  updatedAt   DateTime              @default(now()) @updatedAt
+
+  match     Match @relation(fields: [matchId], references: [id], onDelete: Cascade)
+  user      User  @relation("InvitationInvitee", fields: [userId], references: [id], onDelete: Cascade)
+  invitedBy User  @relation("InvitationInviter", fields: [invitedById], references: [id], onDelete: Cascade)
+
+  @@id([matchId, userId])
+  @@index([userId, status])
+  @@map("match_invitations")
+}
+
+/// Giải đấu loại trực tiếp (SINGLE_ELIMINATION). Lệ phí chỉ để thông tin — nền tảng KHÔNG thu hộ.
 model Tournament {
   id          String           @id @default(uuid(7))
   organizerId String
   venueId     String?
   name        String
   description String?
-  format      String
+  format      String // hiện chỉ SINGLE_ELIMINATION (CHECK ở DB)
   startDate   DateTime         @db.Date
   endDate     DateTime         @db.Date
   entryFee    Int              @default(0)
@@ -1235,11 +1279,59 @@ model Tournament {
   createdAt   DateTime         @default(now())
   updatedAt   DateTime         @default(now()) @updatedAt
 
-  organizer User   @relation(fields: [organizerId], references: [id], onDelete: Cascade)
-  venue     Venue? @relation(fields: [venueId], references: [id], onDelete: SetNull)
+  organizer User              @relation(fields: [organizerId], references: [id], onDelete: Cascade)
+  venue     Venue?            @relation(fields: [venueId], references: [id], onDelete: SetNull)
+  teams     TournamentTeam[]
+  matches   TournamentMatch[]
 
   @@index([status, startDate])
+  @@index([organizerId])
   @@map("tournaments")
+}
+
+model TournamentTeam {
+  id            String               @id @default(uuid(7))
+  tournamentId  String
+  captainId     String
+  name          String
+  partnerName   String? // người đánh cùng (đôi) — chỉ là tên, không cần có tài khoản
+  status        TournamentTeamStatus @default(PENDING)
+  createdAt     DateTime             @default(now())
+  updatedAt     DateTime             @default(now()) @updatedAt
+
+  tournament Tournament        @relation(fields: [tournamentId], references: [id], onDelete: Cascade)
+  captain    User              @relation(fields: [captainId], references: [id], onDelete: Cascade)
+  asTeamA    TournamentMatch[] @relation("MatchTeamA")
+  asTeamB    TournamentMatch[] @relation("MatchTeamB")
+  wins       TournamentMatch[] @relation("MatchWinner")
+
+  @@index([tournamentId, status])
+  @@index([captainId])
+  @@map("tournament_teams")
+}
+
+/// Một trận trong sơ đồ. Vòng 1 là vòng đầu; trận (round, slot) đẩy đội thắng vào (round+1, slot/2).
+model TournamentMatch {
+  id           String                @id @default(uuid(7))
+  tournamentId String
+  round        Int
+  slot         Int
+  teamAId      String?
+  teamBId      String?
+  winnerId     String?
+  isBye        Boolean               @default(false) // vòng 1 chỉ có một đội: đi tiếp luôn
+  scoreText    String?
+  status       TournamentMatchStatus @default(PENDING)
+  playedAt     DateTime?
+  updatedAt    DateTime              @default(now()) @updatedAt
+
+  tournament Tournament      @relation(fields: [tournamentId], references: [id], onDelete: Cascade)
+  teamA      TournamentTeam? @relation("MatchTeamA", fields: [teamAId], references: [id], onDelete: SetNull)
+  teamB      TournamentTeam? @relation("MatchTeamB", fields: [teamBId], references: [id], onDelete: SetNull)
+  winner     TournamentTeam? @relation("MatchWinner", fields: [winnerId], references: [id], onDelete: SetNull)
+
+  @@unique([tournamentId, round, slot])
+  @@map("tournament_matches")
 }
 
 // ----------------------------- HỖ TRỢ -----------------------------

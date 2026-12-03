@@ -80,6 +80,7 @@ export async function joinMatch(user: SessionUser, code: string) {
     if (n >= m.maxPlayers) throw new AppError("CONFLICT", "Trận đã đủ người.");
     await tx.matchParticipant.upsert({ where: { matchId_userId: { matchId: m.id, userId: user.id } }, update: { status: "JOINED" }, create: { matchId: m.id, userId: user.id, role: "PLAYER", status: "JOINED" } });
     if (n + 1 >= m.maxPlayers) await tx.match.update({ where: { id: m.id }, data: { status: "FULL" } });
+    await tx.matchInvitation.updateMany({ where: { matchId: m.id, userId: user.id, status: "PENDING" }, data: { status: "ACCEPTED" } }); // vào bằng liên kết hay bằng lời mời đều đóng lời mời
     await notify({ userIds: [m.hostId], category: "MATCH", type: "match.joined", title: "Có người tham gia trận của bạn", body: `${user.fullName} đã tham gia “${m.title}” (${n + 1}/${m.maxPlayers}).`, href: `/matches/${m.code}` }, tx);
     return { joined: n + 1, max: m.maxPlayers };
   });

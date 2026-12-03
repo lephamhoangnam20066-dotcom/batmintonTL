@@ -290,6 +290,31 @@ enum ParticipantStatus {
   @@map("participant_status")
 }
 
+enum MatchInvitationStatus {
+  PENDING
+  ACCEPTED
+  DECLINED
+
+  @@map("match_invitation_status")
+}
+
+enum TournamentTeamStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  WITHDRAWN
+
+  @@map("tournament_team_status")
+}
+
+enum TournamentMatchStatus {
+  PENDING // chờ đội thắng của các trận trước
+  READY // đã đủ hai đội, chờ nhập kết quả
+  DONE
+
+  @@map("tournament_match_status")
+}
+
 enum TournamentStatus {
   DRAFT
   OPEN
@@ -374,6 +399,9 @@ model User {
   playerGroups         PlayerGroup[]
   groupMemberships     PlayerGroupMember[]
   organizedTournaments Tournament[]
+  tournamentTeams      TournamentTeam[]
+  invitationsReceived  MatchInvitation[]        @relation("InvitationInvitee")
+  invitationsSent      MatchInvitation[]        @relation("InvitationInviter")
   tickets              SupportTicket[]          @relation("TicketReporter")
   assignedTickets      SupportTicket[]          @relation("TicketAssignee")
   ticketMessages       TicketMessage[]
@@ -1241,6 +1269,7 @@ model Match {
   venue        Venue?             @relation(fields: [venueId], references: [id], onDelete: SetNull)
   booking      Booking?           @relation(fields: [bookingId], references: [id], onDelete: SetNull)
   participants MatchParticipant[]
+  invitations  MatchInvitation[]
 
   @@index([visibility, status, startAt])
   @@index([hostId])
@@ -1264,13 +1293,16 @@ model MatchParticipant {
 }
 
 model PlayerGroup {
-  id        String   @id @default(uuid(7)) @db.Uuid
-  ownerId   String   @map("owner_id") @db.Uuid
-  name      String
-  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  id          String   @id @default(uuid(7)) @db.Uuid
+  ownerId     String   @map("owner_id") @db.Uuid
+  name        String
+  description String?
+  inviteCode  String   @unique @map("invite_code") // bí mật: ai có mã thì vào được nhóm; chủ nhóm đổi mã để chặn người không mong muốn
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   owner   User                @relation(fields: [ownerId], references: [id], onDelete: Cascade)
-  members PlayerGroupMember[]
+  members PlayerGroupMember[] // luôn gồm cả chủ nhóm
 
   @@index([ownerId])
   @@map("player_groups")
@@ -1289,14 +1321,32 @@ model PlayerGroupMember {
   @@map("player_group_members")
 }
 
-// Giải đấu: đã có trong schema theo đề xuất ban đầu, CHƯA có giao diện (P2).
+/// Lời mời vào trận: chủ trận mời người cùng nhóm bạn; mỗi người tối đa MỘT lời mời cho mỗi trận (không mời lại để tránh làm phiền).
+model MatchInvitation {
+  matchId     String                @map("match_id") @db.Uuid
+  userId      String                @map("user_id") @db.Uuid
+  invitedById String                @map("invited_by_id") @db.Uuid
+  status      MatchInvitationStatus @default(PENDING)
+  createdAt   DateTime              @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime              @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  match     Match @relation(fields: [matchId], references: [id], onDelete: Cascade)
+  user      User  @relation("InvitationInvitee", fields: [userId], references: [id], onDelete: Cascade)
+  invitedBy User  @relation("InvitationInviter", fields: [invitedById], references: [id], onDelete: Cascade)
+
+  @@id([matchId, userId])
+  @@index([userId, status])
+  @@map("match_invitations")
+}
+
+/// Giải đấu loại trực tiếp (SINGLE_ELIMINATION). Lệ phí chỉ để thông tin — nền tảng KHÔNG thu hộ.
 model Tournament {
   id          String           @id @default(uuid(7)) @db.Uuid
   organizerId String           @map("organizer_id") @db.Uuid
   venueId     String?          @map("venue_id") @db.Uuid
   name        String
   description String?
-  format      String
+  format      String // hiện chỉ SINGLE_ELIMINATION (CHECK ở DB)
   startDate   DateTime         @map("start_date") @db.Date
   endDate     DateTime         @map("end_date") @db.Date
   entryFee    Int              @default(0) @map("entry_fee")
@@ -1305,11 +1355,59 @@ model Tournament {
   createdAt   DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt   DateTime         @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  organizer User   @relation(fields: [organizerId], references: [id], onDelete: Cascade)
-  venue     Venue? @relation(fields: [venueId], references: [id], onDelete: SetNull)
+  organizer User              @relation(fields: [organizerId], references: [id], onDelete: Cascade)
+  venue     Venue?            @relation(fields: [venueId], references: [id], onDelete: SetNull)
+  teams     TournamentTeam[]
+  matches   TournamentMatch[]
 
   @@index([status, startDate])
+  @@index([organizerId])
   @@map("tournaments")
+}
+
+model TournamentTeam {
+  id           String               @id @default(uuid(7)) @db.Uuid
+  tournamentId String               @map("tournament_id") @db.Uuid
+  captainId    String               @map("captain_id") @db.Uuid
+  name         String
+  partnerName  String?              @map("partner_name") // người đánh cùng (đôi) — chỉ là tên, không cần có tài khoản
+  status       TournamentTeamStatus @default(PENDING)
+  createdAt    DateTime             @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt    DateTime             @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  tournament Tournament        @relation(fields: [tournamentId], references: [id], onDelete: Cascade)
+  captain    User              @relation(fields: [captainId], references: [id], onDelete: Cascade)
+  asTeamA    TournamentMatch[] @relation("MatchTeamA")
+  asTeamB    TournamentMatch[] @relation("MatchTeamB")
+  wins       TournamentMatch[] @relation("MatchWinner")
+
+  @@index([tournamentId, status])
+  @@index([captainId])
+  @@map("tournament_teams")
+}
+
+/// Một trận trong sơ đồ. Vòng 1 là vòng đầu; trận (round, slot) đẩy đội thắng vào (round+1, slot/2).
+model TournamentMatch {
+  id           String                @id @default(uuid(7)) @db.Uuid
+  tournamentId String                @map("tournament_id") @db.Uuid
+  round        Int
+  slot         Int
+  teamAId      String?               @map("team_a_id") @db.Uuid
+  teamBId      String?               @map("team_b_id") @db.Uuid
+  winnerId     String?               @map("winner_id") @db.Uuid
+  isBye        Boolean               @default(false) @map("is_bye") // vòng 1 chỉ có một đội: đi tiếp luôn
+  scoreText    String?               @map("score_text")
+  status       TournamentMatchStatus @default(PENDING)
+  playedAt     DateTime?             @map("played_at") @db.Timestamptz(3)
+  updatedAt    DateTime              @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  tournament Tournament      @relation(fields: [tournamentId], references: [id], onDelete: Cascade)
+  teamA      TournamentTeam? @relation("MatchTeamA", fields: [teamAId], references: [id], onDelete: SetNull)
+  teamB      TournamentTeam? @relation("MatchTeamB", fields: [teamBId], references: [id], onDelete: SetNull)
+  winner     TournamentTeam? @relation("MatchWinner", fields: [winnerId], references: [id], onDelete: SetNull)
+
+  @@unique([tournamentId, round, slot])
+  @@map("tournament_matches")
 }
 
 // ----------------------------- HỖ TRỢ -----------------------------

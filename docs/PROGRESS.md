@@ -1,27 +1,37 @@
 # Tiến độ dự án
 
-Cập nhật lần cuối: 2026-12-03 (sau GĐ12 + các việc bổ sung — xem “TRẠNG THÁI TOÀN DỰ ÁN” ngay dưới và mục “Điểm dừng hiện tại”). Quy tắc: chỉ chuyển giai đoạn khi giai đoạn trước **ổn định** (test đạt, chạy được).
+Cập nhật lần cuối: 2026-12-03 (sau GĐ12 + các việc bổ sung, gồm nhóm bạn và giải đấu — xem “TRẠNG THÁI TOÀN DỰ ÁN” ngay dưới). Quy tắc: chỉ chuyển giai đoạn khi giai đoạn trước **ổn định** (test đạt, chạy được).
 
-## TRẠNG THÁI TOÀN DỰ ÁN (chụp lúc dừng, 2026-12-03) — ĐỌC ĐẦU TIÊN
+## TRẠNG THÁI TOÀN DỰ ÁN (2026-12-03) — ĐỌC ĐẦU TIÊN
 
-**Mã nguồn:** GitHub `lephamhoangnam20066-dotcom/batmintonTL`. Nhánh làm việc `feat/series-reschedule-banners-storage-ai-budget` (chưa mở PR; `main` còn ở bản khởi tạo `bf4654c`). Commit `62ef73b` = mọi thứ ở nhóm ✅ bên dưới; commit sau đó = “đổi điểm” (nhóm 🟡).
+**Mã nguồn:** GitHub `lephamhoangnam20066-dotcom/batmintonTL`. Nhánh làm việc `feat/series-reschedule-banners-storage-ai-budget` (chưa mở PR; `main` còn ở bản khởi tạo `bf4654c`). Mọi hạng mục ở nhóm ✅ bên dưới đều nằm trên nhánh này.
 
-**Kiểm chứng gần nhất:** `tsc --noEmit` sạch · **660/660** test đơn vị + tích hợp (37 file) · 48 ca ràng buộc SQL · (tại `62ef73b`) **e2e 66/66** và diễn tập production cục bộ đạt.
+**Kiểm chứng gần nhất (trên cùng một bản mã):** `tsc --noEmit` sạch · **744/744** test đơn vị + tích hợp (40 file) · 48/48 ca ràng buộc SQL · **e2e 72/72 (15 file)** (chạy một mình trên bản build mới) · `next build` thành công · diễn tập production cục bộ (chạy ở `62ef73b`, trước các tính năng nhóm bạn/giải đấu).
 
 ### ✅ Xong và đã kiểm chứng (GĐ1–12 + bổ sung)
-Phân tích · kiến trúc · DB 51 bảng + EXCLUDE chống đặt trùng · auth/RBAC/rate limit/nhật ký bất biến · quản lý cơ sở/sân/giá · tìm kiếm + đặt sân + xử lý đơn 2 phía · thanh toán (chuyển khoản + cổng GIẢ LẬP) + hoàn tiền + khuyến mãi · dashboard/báo cáo/CSV · thông báo, đánh giá, tin nhắn, hỗ trợ, trận đấu cộng đồng, CMS · trợ lý AI (công cụ chỉ-đọc + chế độ demo) · bảo mật/CSP/axe · tài liệu triển khai. **Bổ sung sau GĐ12:** đặt định kỳ hàng tuần · đổi giờ (BR-21) · banner trang chủ · driver lưu ảnh S3 (kiểm bằng máy chủ S3 giả có chữ ký SigV4) · hạn mức chi tiêu AI + nhật ký `[ai-usage]` + bộ chạy thử `test:live-ai` · `npm run check:env` kiểm cấu hình production.
+Phân tích · kiến trúc · DB (EXCLUDE chống đặt trùng) · auth/RBAC/rate limit/nhật ký bất biến · quản lý cơ sở/sân/giá · tìm kiếm + đặt sân + xử lý đơn 2 phía · thanh toán (chuyển khoản + cổng GIẢ LẬP) + hoàn tiền + khuyến mãi · dashboard/báo cáo/CSV · thông báo, đánh giá, tin nhắn, hỗ trợ, trận đấu cộng đồng, CMS · trợ lý AI (công cụ chỉ-đọc + chế độ demo) · bảo mật/CSP/axe · tài liệu triển khai.
+**Bổ sung sau GĐ12:** đặt định kỳ hàng tuần · đổi giờ (BR-21) · banner trang chủ · driver lưu ảnh S3 (kiểm bằng máy chủ S3 giả có chữ ký SigV4) · hạn mức chi tiêu AI + nhật ký `[ai-usage]` + bộ chạy thử `test:live-ai` · `npm run check:env` · **đổi điểm thưởng** · **nhóm bạn + lời mời trận** · **giải đấu loại trực tiếp** (ba mục cuối mô tả ngay dưới).
 
-### 🟡 Đã viết, mới kiểm một phần — ĐỔI ĐIỂM THƯỞNG LẤY MÃ GIẢM GIÁ
-- Có: migration `20261204000000_loyalty_redeem_vouchers` (không lệch schema), `src/lib/loyalty.ts`, `src/server/services/loyalty.ts`, `src/server/actions/loyalty.ts`, UI `redeem-points.tsx` + `/account/promotions`; **18 test tích hợp đạt, 11/11 đột biến bị bắt**; 660/660 toàn bộ.
-- **CHƯA làm:** chạy e2e `tests/e2e/loyalty.e2e.ts` (đã viết, chưa từng chạy xong — lần chạy bị dừng giữa chừng, `.next` đang dở dang); chạy lại toàn bộ e2e sau thay đổi schema; mô tả “đổi điểm” trong README, `docs/01` hàng 28, `docs/03`, `docs/04` đã cập nhật ở commit này nhưng ghi rõ “chưa chạy e2e”.
-- Thiết kế: điểm → mã **cá nhân, dùng một lần**, phạm vi PLATFORM (`issued_to_user_id`, `is_public=false`, `usage_limit_total=1`, CHECK `promotions_personal_shape`); sổ cái `loyalty_transactions` loại REDEEM (điểm âm, có `promotion_id`); khóa `FOR UPDATE` trên hồ sơ khách. Tích 1 điểm/10.000₫ đơn hoàn thành; đổi 1 điểm = 200₫ (~2%); mã sống 60 ngày (hết hạn không hoàn điểm; hủy đơn thì mã được nhả qua `releasePromotion`); tối đa 3 mã chưa dùng, 5 lần đổi/ngày, đơn tối thiểu = 2× giá trị mã. **Vẫn là vấn đề mở:** ai chịu chi phí giảm giá PLATFORM (docs/01 hàng 28) — chủ sân hay nền tảng; hệ thống chưa có luồng đối soát.
+#### Đổi điểm thưởng lấy mã giảm giá
+- Migration `20261204000000_loyalty_redeem_vouchers`; `src/lib/loyalty.ts`, `src/server/services/loyalty.ts`, `src/server/actions/loyalty.ts`, UI `redeem-points.tsx` + `/account/promotions`. **18 test tích hợp, 11/11 đột biến bị bắt, 1 e2e.**
+- Thiết kế: điểm → mã **cá nhân, dùng một lần**, phạm vi PLATFORM (`issued_to_user_id`, `is_public=false`, `usage_limit_total=1`, CHECK `promotions_personal_shape`); sổ cái `loyalty_transactions` loại REDEEM (điểm âm, có `promotion_id`); khóa `FOR UPDATE` trên hồ sơ khách. Tích 1 điểm/10.000₫ đơn hoàn thành; đổi 1 điểm = 200₫ (~2%); mã sống 60 ngày (hết hạn không hoàn điểm; hủy đơn thì mã được nhả qua `releasePromotion`); tối đa 3 mã chưa dùng, 5 lần đổi/ngày, đơn tối thiểu = 2× giá trị mã.
+- **Vấn đề mở (cần chủ dự án quyết):** ai chịu chi phí giảm giá PLATFORM (docs/01 hàng 28) — chủ sân hay nền tảng; hệ thống chưa có luồng đối soát.
+
+#### Nhóm bạn + lời mời vào trận
+- Migration `20261205000000_groups_invitations_tournaments` (cùng với giải đấu; không lệch schema). `src/server/services/groups.ts`, `match-invitations.ts`; UI `/account/groups`, `/account/groups/[id]`, `/account/groups/join/[code]`, bảng mời trên trang trận và vùng “Lời mời đang chờ” ở `/account/matches`.
+- Chủ nhóm cũng là một dòng thành viên; **mã mời 10 ký tự** (bảng chữ Crockford, ràng buộc DB `^[0-9A-Z]{10}$`) chỉ chủ nhóm thấy; đổi mã vô hiệu mã cũ ngay nhưng không đuổi người đã vào. Vào nhóm khóa `FOR UPDATE` dòng nhóm nên không vượt 30 người dù nhiều người nhập cùng lúc; mỗi lần nhập mã (kể cả sai) tính vào giới hạn 20 lần/giờ để chống dò mã. Giới hạn: 30 thành viên/nhóm, 5 nhóm sở hữu, 10 nhóm tham gia. Chủ nhóm không rời được (phải xóa nhóm); thành viên chỉ thấy **tên** nhau.
+- Lời mời: chủ trận chỉ mời được **người cùng nhóm với mình** (cả nhóm hoặc từng người) — không có tìm theo email/SĐT nên không dò được ai có tài khoản. Mỗi người tối đa **một** lời mời mỗi trận (từ chối/đã tham gia thì không mời lại), tối đa 30 lời mời/trận, 20 lần gọi mời/ngày. Chấp nhận lời mời = tham gia trận thật qua `joinMatch` (khóa chống vượt sĩ số vẫn áp dụng) và đánh dấu ACCEPTED trong cùng giao dịch.
+- Kiểm chứng: **37 test tích hợp** (gồm đồng thời, ranh giới quyền, giới hạn) + **3 e2e** (tạo nhóm/vào bằng mã/người ngoài 404; mời cả nhóm → đồng ý → chủ trận thấy “Đã tham gia”; đổi mã/loại thành viên) có axe. Đột biến: **18/18 bị bắt** (bỏ khóa `FOR UPDATE`, giới hạn tốc độ, trần sĩ số/số nhóm, kiểm tra chủ nhóm/chủ trận/cùng nhóm, ẩn mã mời, bỏ qua `joinMatch`, lọc lời mời…) — lần đầu 1 mutant sống sót (khóa dòng trận khi mời), đã thêm test đồng thời 20+20 người rồi bị bắt.
+
+#### Giải đấu loại trực tiếp
+- `src/lib/bracket.ts` (thuật toán thuần: xếp hạt giống chuẩn, suất miễn đấu cho hạt giống cao, đội thắng vào ô chẵn→A/lẻ→B), `src/server/services/tournaments.ts`, `src/server/actions/tournaments.ts`; UI `/tournaments` (công khai), `/tournaments/[id]`, `/tournaments/new`, `/account/tournaments`.
+- **Ban tổ chức** = chủ sân **đã được duyệt** hoặc ADMIN/SUPER_ADMIN. Vòng đời `DRAFT → OPEN → ONGOING → FINISHED` (hủy được từ DRAFT/OPEN/ONGOING bởi ban tổ chức hoặc admin). Giải nháp ẩn với người khác (404). Đội: tên 2–40 ký tự, **trùng tên không phân biệt hoa/thường/dấu** thì bị từ chối (cả ở ứng dụng lẫn chỉ mục DB); một đội trưởng chỉ có một đội còn hiệu lực trong một giải; ban tổ chức không đăng ký đội vào giải của mình; tối đa 32 đội; khóa `FOR UPDATE` dòng giải nên không vượt số đội tối đa khi nhiều người đăng ký cùng lúc. Bắt đầu cần ≥ 2 đội đã duyệt (đội còn chờ duyệt lúc đó bị từ chối tự động và được báo), **bốc thăm ngẫu nhiên** (hàm ngẫu nhiên tiêm được để test), dựng toàn bộ sơ đồ ngay. Nhập kết quả: đội thắng phải thuộc trận; trận miễn đấu không nhập được; sửa kết quả chỉ được khi trận kế tiếp **chưa** xong; trận chung kết xong → giải `FINISHED`. Giới hạn: 5 giải chưa kết thúc/ban tổ chức, 10 lần tạo/ngày, 20 lần đăng ký/ngày.
+- Kiểm chứng: **11 test đơn vị** thuật toán + **36 test tích hợp** + **2 e2e** (tạo nháp → công bố, người khác không tổ chức được; 4 đội đăng ký → duyệt → bốc thăm → nhập 3 trận → nhà vô địch, người xem công khai không có nút nhập) có axe. Đột biến: **23/23 bị bắt** (quyền tổ chức, khóa dòng giải, trần số đội, tên đội trùng, bốc thăm, đội miễn đấu đi tiếp, chặn sửa khi trận kế đã xong, đội thắng phải thuộc trận, chuyển `FINISHED`, ẩn giải nháp/đội chưa duyệt, thuật toán sơ đồ…) — lần đầu 3 mutant sống sót/bị bỏ qua (nhập kết quả trận miễn đấu sai lý do, kiểm tra cơ sở của mình, đáp án bốc thăm), đã bổ sung assertion rồi đều bị bắt.
+- **Giới hạn đã biết:** chỉ loại trực tiếp một lượt (không vòng tròn/bảng đấu/tranh hạng ba); **lệ phí chỉ để hiển thị — nền tảng không thu hộ**; bốc thăm ngẫu nhiên (chưa xếp hạt giống theo trình độ); không có lịch giờ/sân cho từng trận; đội đơn/đôi chỉ là tên (không liên kết tài khoản đồng đội).
 
 ### ❌ Chưa làm
 | Việc | Ghi chú |
 |---|---|
-| Nhóm bạn (UI) | Bảng `player_groups`/`player_group_members` đã có, chỉ được seed. Thiết kế dự kiến: mã mời/liên kết tham gia, rời nhóm, chủ nhóm xóa thành viên/đổi mã, mời cả nhóm vào một trận qua thông báo; trang `/account/groups`. Khuôn mẫu: `services/matches.ts` + `components/domain/match-actions.tsx` |
-| Lời mời trận trực tiếp | Trận đã có công khai/riêng tư + tham gia/rời; chưa có “mời người cụ thể” |
-| Giải đấu | Bảng `tournaments` có trong ERD, chưa UI. Dự kiến loại trực tiếp (thêm `tournament_teams`, `tournament_matches`), trang `/tournaments`, chủ giải quản lý, sơ đồ + kết quả |
 | Đăng nhập MXH, OTP SĐT, thông báo đẩy | Cần dịch vụ ngoài |
 | VNPay/MoMo thật · SMTP thật · bucket S3 thật · Docker | Chưa thử với dịch vụ thật (docs/05) |
 | Nợ kỹ thuật | 16 lỗi ESLint có sẵn từ trước (không chặn build); CSP còn `unsafe-inline`; `npm audit` 3 mục mức cao trong chuỗi Prisma (chỉ công cụ build); trình đọc màn hình thật; tải lớn; tiếng Anh cho trang quản trị |
@@ -29,17 +39,16 @@ Phân tích · kiến trúc · DB 51 bảng + EXCLUDE chống đặt trùng · a
 ### ⛔ Bị chặn vì cần thứ chỉ chủ dự án có
 1. **Chạy trợ lý AI với khóa thật:** thêm `ANTHROPIC_API_KEY` làm **biến môi trường** của môi trường `batmintonTL` (hệ thống không cho lưu khóa host Anthropic dạng “Network secret”) + đặt **Spend limit** ở Anthropic Console, rồi mở phiên mới và chạy `LIVE_AI=1 npm run test:live-ai` (có chốt chi phí 0,50 USD).
 2. **Triển khai Vercel + Neon thật:** cần token Vercel/Neon (đã bị từ chối một lần — không xin lại), hoặc tự làm theo `docs/05` + `npm run check:env`. Lưu ý gói Hobby có thể từ chối cron `*/5` trong `vercel.json`.
-3. **Quyết định cho chủ dự án:** mở PR từ nhánh tính năng vào `main`? ai chịu chi phí mã đổi điểm?
+3. **Quyết định cho chủ dự án:** mở PR từ nhánh tính năng vào `main`? ai chịu chi phí mã đổi điểm? lệ phí giải đấu có muốn thu qua nền tảng không?
 
 ### Cách tiếp tục
 ```bash
 service postgresql start                       # nếu container vừa khởi động lại
 cd /home/user/smart-badminton && git checkout feat/series-reschedule-banners-storage-ai-budget
-npx tsc --noEmit && PGPASSWORD=sbb_dev_password npx vitest run tests/unit tests/integration   # 660 test
+npx tsc --noEmit && PGPASSWORD=sbb_dev_password npx vitest run tests/unit tests/integration   # 744 test
 pkill -f next-server; rm -rf .next && npx next build                                          # BẮT BUỘC build mới trước e2e
-PGPASSWORD=sbb_dev_password npx vitest run --config vitest.e2e.config.ts tests/e2e/loyalty.e2e.ts   # việc dở dang đầu tiên
+PGPASSWORD=sbb_dev_password npx vitest run --config vitest.e2e.config.ts                       # e2e — CHẠY MỘT MÌNH
 ```
-Sau đó: chạy toàn bộ e2e (chạy MỘT MÌNH) → nếu 67+/67+ thì đánh dấu đổi điểm là ✅ → làm tiếp “Nhóm bạn” rồi “Giải đấu” (xem bảng ❌).
 
 | GĐ | Nội dung | Trạng thái |
 |---|---|---|
@@ -105,7 +114,7 @@ Thông báo & tùy chọn (`/account/notifications`; đơn/thanh toán không t�
 
 ### GĐ11–12 — đã xong, và còn gì
 - Đã làm: header bảo mật/CSP (`next.config.ts`), `tests/e2e/security.e2e.ts` (header, open-redirect, XSS, cờ cookie), `tests/e2e/a11y.e2e.ts` (axe), quét liên kết, chỉ mục `bookings_start_at_idx`, `loading.tsx` ở 3 trang báo cáo nặng, `vercel.json`, `scripts/backup.sh`+`restore.sh`, `docs/05-deployment.md`, README, cập nhật `docs/01–04` (mục “as-built”).
-- **Chưa làm / chưa kiểm chứng** (xem `docs/01` mục 9 và `docs/05` mục 7): nhóm bạn, lời mời trận, giải đấu; VNPay/MoMo; Docker; triển khai Vercel/Neon thật; SMTP thật; bucket S3 thật; **gọi API Anthropic thật**; trình đọc màn hình thật; tải lớn. (Đổi điểm thưởng và driver object storage: đã làm sau GĐ12 — xem khối “TRẠNG THÁI TOÀN DỰ ÁN”.)
+- **Chưa làm / chưa kiểm chứng** (xem `docs/01` mục 9 và `docs/05` mục 7): VNPay/MoMo; Docker; triển khai Vercel/Neon thật; SMTP thật; bucket S3 thật; **gọi API Anthropic thật**; trình đọc màn hình thật; tải lớn. (Đổi điểm thưởng, driver object storage, nhóm bạn, lời mời trận và giải đấu: đã làm sau GĐ12 — xem khối “TRẠNG THÁI TOÀN DỰ ÁN”.)
 - Tăng cường bảo mật còn lại: CSP dùng nonce (bỏ `script-src 'unsafe-inline'`); `npm audit` còn 3 mục mức cao trong chuỗi `prisma → @prisma/config → effect` (ReDoS, chỉ công cụ build/migrate) — theo dõi bản vá Prisma.
 - Dev DB `smartbadminton` còn seed cũ (đánh giá có ngày ở tương lai, chưa phân loại chủ đề): chạy `npm run db:seed -- --reset` nếu muốn dữ liệu mới.
 
@@ -114,10 +123,10 @@ Thông báo & tùy chọn (`/account/notifications`; đơn/thanh toán không t�
 service postgresql start                      # nếu container vừa khởi động lại
 cd /home/user/smart-badminton
 npx tsc --noEmit
-PGPASSWORD=sbb_dev_password npx vitest run tests/unit tests/integration     # 660 test (hiện tại)
+PGPASSWORD=sbb_dev_password npx vitest run tests/unit tests/integration     # 744 test (hiện tại)
 PGPASSWORD=sbb_dev_password npm run test:db                                   # 48 ca SQL
 pkill -f next-server; rm -rf .next && npx next build
-pkill -f next-server; PGPASSWORD=sbb_dev_password npx vitest run --config vitest.e2e.config.ts   # e2e ~66 test (~4 phút) — CHẠY MỘT MÌNH, không chạy lệnh nặng khác song song
+pkill -f next-server; PGPASSWORD=sbb_dev_password npx vitest run --config vitest.e2e.config.ts   # e2e 72 test (~5 phút) — CHẠY MỘT MÌNH, không chạy lệnh nặng khác song song
 bash scripts/backup.sh                          # sao lưu (xem docs/05 mục 5)
 ```
 Dev DB `smartbadminton` (role `sbb`/`sbb_dev_password`); tài khoản demo `admin|owner1..3|staff1|support|finance|customer1..12@sbb.demo`, mật khẩu `Demo@12345`.
@@ -138,6 +147,12 @@ Dev DB `smartbadminton` (role `sbb`/`sbb_dev_password`); tài khoản demo `admi
 - Seed phải tuân thời gian: đánh giá không được có `created_at` ở tương lai (đã kẹp về hiện tại).
 - Bộ phân loại tiếng Việt bỏ dấu va chạm từ (tôi/tối, đặt/đắt…) → khớp từ khóa CÓ DẤU theo ranh giới từ; dạng không dấu chỉ cho cụm ≥ 2 từ; cụm phủ định ("không hài lòng") khớp trước.
 - Biên lai chỉ phát hành khi lượt chơi HOÀN THÀNH (thiết kế có chủ đích) — giao diện đã ghi chú để khách không tưởng bị thiếu.
+
+### Bài học mới từ nhóm bạn + giải đấu (sau GĐ12)
+- **Seed phụ thuộc giờ chạy**: `prisma/seed.ts` dùng `NOW = new Date()` nên số đơn “đang chờ” của từng khách đổi theo giờ seed; có lúc `customer1` được gán sẵn 3 đơn chờ = mức tối đa → e2e `promotions-payments` (đặt sân bằng `customer1`) hết giờ ở bước “Xác nhận đặt sân”, lặp lại ổn định cho tới khi seed lại. Triệu chứng chỉ là timeout ở `waitForURL`; **thông báo thật nằm trong nội dung trang** (“Bạn đang có 3 đơn chờ…”) — khi e2e kẹt, in `body.innerText` trước khi đoán. Đã sửa tận gốc: seed chỉ cho mỗi khách tối đa 1 đơn chờ. Các e2e đặt sân khác dùng khách số 5–12 vì lý do tương tự.
+- **Toast làm axe sai**: toast sonner đang chạy hiệu ứng/xếp chồng bị axe tính sai độ tương phản (`color-contrast` ở `li[data-index] > div[data-title]`). Test nay đợi toast tắt (`[data-sonner-toast]` về 0) trước khi quét axe.
+- **Truy vấn kiểm tra trong e2e phải giới hạn theo dữ liệu của chính test** (mã trận…), vì seed đã có sẵn trận/lời mời cho các khách mẫu.
+- **Đột biến lộ lỗ hổng test thật**: khóa `FOR UPDATE` khi mời vào trận và đáp án bốc thăm không có test nào bắt được cho tới khi chạy đột biến.
 
 ### Bài học mới từ GĐ11–12
 - **Test “đạt vì sai lý do” lần nữa**: `getByText("Nhập email hoặc số điện thoại")` khớp luôn chữ GỢI Ý cố định của ô email → khẳng định “đã có lỗi” đúng ngay từ đầu, test điền tiếp khi Server Action chưa trả về, React 19 **đặt lại form sau khi action xong** làm mất dữ liệu vừa nhập → rớt ngẫu nhiên ~1/3 lần. Sửa: đợi đúng `getByRole("alert")` của lỗi. Quy tắc: khẳng định chờ lỗi/kết quả phải nhắm vào phần tử CHỈ xuất hiện sau phản hồi.

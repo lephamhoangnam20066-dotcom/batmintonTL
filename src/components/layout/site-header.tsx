@@ -14,6 +14,7 @@ export async function SiteHeader() {
     ["/search", t("nav.search")],
     ["/map", t("nav.map")],
     ["/matches", t("nav.matches")],
+    ["/tournaments", t("nav.tournaments")],
     ["/pricing", t("nav.pricing")],
     ["/guide", t("nav.guide")],
   ] as const;

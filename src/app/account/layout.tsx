@@ -21,6 +21,8 @@ export default async function AccountLayout({ children }: { children: React.Reac
     { href: "/account/favorites", label: "Sân yêu thích", icon: "heart" },
     { href: "/account/promotions", label: "Khuyến mãi & điểm", icon: "tag" },
     { href: "/account/matches", label: "Trận đấu của tôi", icon: "trophy" },
+    { href: "/account/groups", label: "Nhóm bạn", icon: "users" },
+    { href: "/account/tournaments", label: "Giải đấu của tôi", icon: "trophy" },
     { href: "/account/messages", label: "Tin nhắn", icon: "message", badge: convos || undefined },
     { href: "/account/notifications", label: "Thông báo", icon: "bell", badge: unread || undefined },
     { href: "/account/reviews", label: "Đánh giá của tôi", icon: "star" },
