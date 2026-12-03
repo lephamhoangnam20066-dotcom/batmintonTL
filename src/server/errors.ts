@@ -13,7 +13,8 @@ export type ErrorCode =
   | "INVALID_STATE"
   | "POLICY"
   | "PAYMENT"
-  | "PRICING_GAP";
+  | "PRICING_GAP"
+  | "UNAVAILABLE";
 
 const STATUS: Record<ErrorCode, number> = {
   VALIDATION: 422,
@@ -27,6 +28,7 @@ const STATUS: Record<ErrorCode, number> = {
   POLICY: 422,
   PAYMENT: 402,
   PRICING_GAP: 422,
+  UNAVAILABLE: 503,
 };
 
 export class AppError extends Error {

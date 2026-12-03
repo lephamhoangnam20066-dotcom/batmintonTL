@@ -7,7 +7,7 @@ import { Alert } from "@/components/ui/primitives";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogTrigger } from "@/components/ui/overlay";
 import { formatVND } from "@/lib/money";
-import { cancelBookingAction } from "@/server/actions/booking";
+import { cancelBookingAction, cancelSeriesAction } from "@/server/actions/booking";
 import { reportTransferAction, startPaymentAction } from "@/server/actions/payments";
 
 export function CancelBookingDialog({ bookingId, code, preview }: { bookingId: string; code: string; preview: { canCancel: boolean; reason?: string; paid: number; percent: number; refundAmount: number; feeAmount: number } }) {
@@ -24,6 +24,22 @@ export function CancelBookingDialog({ bookingId, code, preview }: { bookingId: s
         <ActionForm action={cancelBookingAction} submit="Xác nhận hủy đơn" submitVariant="danger">
           <input type="hidden" name="id" value={bookingId} />
           <FFTextarea name="reason" label="Lý do (không bắt buộc)" rows={2} />
+        </ActionForm>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+/** Hủy mọi buổi chưa diễn ra của một chuỗi đặt định kỳ; hoàn tiền theo chính sách của TỪNG buổi (server tính). */
+export function CancelSeriesDialog({ seriesId, upcoming }: { seriesId: string; upcoming: number }) {
+  if (upcoming <= 0) return null;
+  return (
+    <Dialog>
+      <DialogTrigger asChild><Button variant="outline">Hủy cả chuỗi ({upcoming} buổi)</Button></DialogTrigger>
+      <DialogContent title="Hủy cả chuỗi đặt định kỳ" description="Chỉ các buổi chưa diễn ra bị hủy; buổi đã chơi giữ nguyên. Hành động này không thể hoàn tác.">
+        <Alert tone="warning" className="mb-4">Mỗi buổi được hoàn tiền theo chính sách hủy của cơ sở tại thời điểm hủy, nên buổi sắp tới có thể được hoàn ít hơn buổi còn xa.</Alert>
+        <ActionForm action={cancelSeriesAction} submit="Xác nhận hủy cả chuỗi" submitVariant="danger">
+          <input type="hidden" name="id" value={seriesId} />
         </ActionForm>
       </DialogContent>
     </Dialog>

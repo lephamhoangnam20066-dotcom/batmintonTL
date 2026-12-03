@@ -306,7 +306,7 @@ Row-Level Security của PostgreSQL **chưa dùng ở MVP** (cần đặt biến
 ## 8. Ghi chú as-built (sau GĐ12)
 
 - **51 bảng ứng dụng**, 4 migration: `init_schema`, `integrity_constraints` (EXCLUDE, CHECK, trigger viết tay), `reference_data` (vai trò, tiện ích, cấu hình — phải nằm trong migration vì seed bị chặn ở production), `booking_start_at_idx` (chỉ mục `bookings(start_at)` cho báo cáo theo ngày chơi; chỉ mục riêng phần `bookings_confirmed_start_idx` được giữ). `prisma migrate diff` không báo lệch.
-- **Bảng có trong ERD nhưng chưa có mã ứng dụng**: `booking_series`, `tournaments` (không ai ghi/đọc); `player_groups`/`player_group_members` và `banners` chỉ được seed.
+- **Bảng có trong ERD nhưng chưa có mã ứng dụng**: `tournaments` (không ai ghi/đọc); `banners` đã có quản trị + hiển thị trang chủ; `booking_series` đã được dùng cho đặt định kỳ (`bookings.series_id`, không cần migration); `player_groups`/`player_group_members` chỉ được seed.
 - **Kiểm chứng**: 48 ca SQL (`npm run test:db`) cho EXCLUDE/CHECK/trigger; test đột biến chứng minh ràng buộc ở DB (không chỉ kiểm tra ứng dụng) chặn đặt trùng và rò rỉ giữa chủ sân. `EXPLAIN` trên ~5.000 đơn cho các truy vấn báo cáo/tìm kiếm — **chưa thử ở quy mô lớn hơn.**
 - **Báo cáo**: tính theo múi giờ `Asia/Ho_Chi_Minh` và theo **ngày chơi** (`start_at`); doanh thu = chỉ đơn `COMPLETED`; công suất = phút đã đặt / phút mở cửa.
 - **Sao lưu/khôi phục**: `scripts/backup.sh`/`restore.sh` (`pg_dump -Fc` + sha256) — đã diễn tập khôi phục vào DB trống, số dòng khớp, ràng buộc chống trùng còn nguyên.

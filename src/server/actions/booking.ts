@@ -6,8 +6,11 @@ import { z } from "zod";
 import { assertUser } from "../auth/guards";
 import { getCurrentUser } from "../auth/session";
 import { AppError, SlotTakenError } from "../errors";
-import { failFrom, idString, parseForm, runAction, runParsed, type ActionState } from "./helpers";
+import { failFrom, formToObject, idString, parseForm, runAction, runParsed, type ActionState } from "./helpers";
 import { cancelBooking, cancelBookingByVenue, checkInBooking, collectPayment, completeBooking, confirmBooking, createBooking, createOwnerBooking, markNoShow, previewBooking, rejectBooking, type BookingPreview } from "../services/booking";
+import { createSeries, previewSeries, cancelSeries } from "../services/series";
+import { rescheduleBooking } from "../services/reschedule";
+import { SERIES_MAX_WEEKS, SERIES_MIN_WEEKS } from "@/lib/series";
 import { parseHHmm } from "@/lib/time";
 import type { Alternative } from "../services/alternatives";
 
@@ -22,6 +25,8 @@ const bookingSchema = z.object({
   contactPhone: z.string().trim().min(8, "Vui lòng nhập số điện thoại").max(20),
   contactEmail: z.preprocess((v) => (v === "" ? undefined : v), z.email("Email không hợp lệ").optional()),
   note: z.string().trim().max(300).optional(),
+  /** ≥ 2 → đặt định kỳ hàng tuần (lặp lại đúng sân/giờ này mỗi tuần) */
+  repeatWeeks: z.preprocess((v) => (v === "" || v == null ? undefined : v), z.coerce.number().int().min(SERIES_MIN_WEEKS, `Số tuần tối thiểu ${SERIES_MIN_WEEKS}`).max(SERIES_MAX_WEEKS, `Số tuần tối đa ${SERIES_MAX_WEEKS}`).optional()),
 });
 
 /** Đọc các trường dịch vụ dạng `svc_<id>` = số lượng. */
@@ -44,17 +49,76 @@ export async function createBookingAction(_p: BookingActionState, fd: FormData):
   let code: string;
   try {
     const user = await assertUser();
-    const created = await createBooking(user, {
-      venueId: d.venueId, courtId: d.courtId, date: d.date, startMinute: parseHHmm(d.start), durationMinutes: d.dur, services: readServices(fd), paymentMethod: d.paymentMethod,
-      promoCode: d.promoCode || undefined, contactName: d.contactName, contactPhone: d.contactPhone, contactEmail: d.contactEmail, note: d.note,
-    });
-    code = created.code;
+    if (d.repeatWeeks) {
+      // Đặt định kỳ: chỉ sân/giờ, không mã khuyến mãi và không dịch vụ thêm (xem services/series.ts)
+      if (d.promoCode || readServices(fd).length > 0) throw new AppError("VALIDATION", "Đặt định kỳ không áp dụng mã khuyến mãi hoặc dịch vụ thêm. Hãy bỏ chúng hoặc đặt từng buổi.");
+      if (d.paymentMethod === "DEMO_GATEWAY") throw new AppError("VALIDATION", "Đặt định kỳ chỉ hỗ trợ thanh toán tại sân hoặc chuyển khoản.");
+      const r = await createSeries(user, {
+        venueId: d.venueId, courtId: d.courtId, date: d.date, startMinute: parseHHmm(d.start), durationMinutes: d.dur, weeks: d.repeatWeeks, paymentMethod: d.paymentMethod,
+        contactName: d.contactName, contactPhone: d.contactPhone, contactEmail: d.contactEmail, note: d.note,
+      });
+      code = r.created[0]!.code;
+    } else {
+      const created = await createBooking(user, {
+        venueId: d.venueId, courtId: d.courtId, date: d.date, startMinute: parseHHmm(d.start), durationMinutes: d.dur, services: readServices(fd), paymentMethod: d.paymentMethod,
+        promoCode: d.promoCode || undefined, contactName: d.contactName, contactPhone: d.contactPhone, contactEmail: d.contactEmail, note: d.note,
+      });
+      code = created.code;
+    }
   } catch (e) {
     if (e instanceof SlotTakenError) return { ...failFrom(e, fd), data: { alternatives: (e.details?.alternatives as Alternative[]) ?? [] } };
     return failFrom(e, fd);
   }
   revalidatePath("/account/bookings");
   redirect(`/account/bookings/${code}?new=1`);
+}
+
+export interface SeriesPreviewDto { eligible: boolean; reason?: string; okCount: number; totalAmount: number; sessions: Array<{ date: string; ok: boolean; reason?: string; total?: number }> }
+
+/** Xem trước các buổi của chuỗi (không ghi gì). */
+export async function previewSeriesAction(input: { venueId: string; courtId: string; date: string; start: string; dur: number; weeks: number }): Promise<SeriesPreviewDto | { error: string }> {
+  const user = await getCurrentUser();
+  if (!user) return { error: "Vui lòng đăng nhập." };
+  const parsed = z.object({ venueId: idString, courtId: idString, date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), start: z.string().regex(/^\d{2}:\d{2}$/), dur: z.number().int().min(15).max(720), weeks: z.number().int().min(SERIES_MIN_WEEKS).max(SERIES_MAX_WEEKS) }).safeParse(input);
+  if (!parsed.success) return { error: "Dữ liệu không hợp lệ." };
+  try {
+    const p = await previewSeries(user.id, { venueId: parsed.data.venueId, courtId: parsed.data.courtId, date: parsed.data.date, startMinute: parseHHmm(parsed.data.start), durationMinutes: parsed.data.dur, weeks: parsed.data.weeks });
+    return { eligible: p.eligible, reason: p.reason, okCount: p.okCount, totalAmount: p.totalAmount, sessions: p.sessions.map((s) => ({ date: s.date, ok: s.ok, reason: s.reason, total: s.total })) };
+  } catch (e) {
+    return { error: e instanceof AppError ? e.message : "Không kiểm tra được các buổi. Vui lòng thử lại." };
+  }
+}
+
+export async function cancelSeriesAction(_p: ActionState, fd: FormData): Promise<ActionState> {
+  return runAction(fd, async () => {
+    const r = await cancelSeries(await assertUser(), idString.parse(fd.get("id")));
+    revalidatePath("/account/bookings");
+    if (r.cancelled === 0) return "Không còn buổi nào có thể hủy.";
+    return `Đã hủy ${r.cancelled} buổi${r.refunded > 0 ? `, hoàn ${r.refunded.toLocaleString("vi-VN")}₫ theo chính sách từng buổi` : ""}.${r.failed ? ` ${r.failed} buổi chưa hủy được — vui lòng hủy riêng.` : ""}`;
+  });
+}
+
+const rescheduleSchema = z.object({
+  id: idString,
+  date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Ngày không hợp lệ"),
+  // "<courtId>|<phút trong ngày>" — một ô radio duy nhất để chọn đồng thời sân và giờ
+  slot: z.string({ error: "Vui lòng chọn một khung giờ mới" }).regex(/^[0-9a-f-]{36}\|\d{1,4}$/, "Vui lòng chọn một khung giờ mới"),
+});
+
+/** Đổi giờ một đơn của chính khách (BR-21). Thành công → quay về trang đơn với thông báo. */
+export async function rescheduleBookingAction(_p: ActionState, fd: FormData): Promise<ActionState> {
+  let code: string;
+  try {
+    // Không dùng parseForm: ô chọn giờ là radio, lỗi "chưa chọn" phải hiện NGUYÊN VĂN ở thông báo chung của form (không có ô nào hứng lỗi theo trường)
+    const { id, date, slot } = rescheduleSchema.parse(formToObject(fd));
+    const [courtId, minute] = slot.split("|") as [string, string];
+    const r = await rescheduleBooking(await assertUser(), { bookingId: id, courtId, date, startMinute: Number(minute) });
+    code = r.code;
+  } catch (e) {
+    return failFrom(e, fd);
+  }
+  revalidatePath("/account/bookings");
+  redirect(`/account/bookings/${code}?rescheduled=1`);
 }
 
 /** Xem trước tổng tiền + áp mã (không ghi gì). */

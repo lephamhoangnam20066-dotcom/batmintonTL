@@ -67,7 +67,7 @@ Thông báo & tùy chọn (`/account/notifications`; đơn/thanh toán không t�
 
 ### GĐ11–12 — đã xong, và còn gì
 - Đã làm: header bảo mật/CSP (`next.config.ts`), `tests/e2e/security.e2e.ts` (header, open-redirect, XSS, cờ cookie), `tests/e2e/a11y.e2e.ts` (axe), quét liên kết, chỉ mục `bookings_start_at_idx`, `loading.tsx` ở 3 trang báo cáo nặng, `vercel.json`, `scripts/backup.sh`+`restore.sh`, `docs/05-deployment.md`, README, cập nhật `docs/01–04` (mục “as-built”).
-- **Chưa làm / chưa kiểm chứng** (xem `docs/01` mục 9 và `docs/05` mục 7): đặt định kỳ, đổi giờ, nhóm bạn, lời mời trận, giải đấu, banner trang chủ, đổi điểm thưởng; VNPay/MoMo; driver object storage; Docker; triển khai Vercel/Neon thật; SMTP thật; **gọi API Anthropic thật**; trình đọc màn hình thật; tải lớn.
+- **Chưa làm / chưa kiểm chứng** (xem `docs/01` mục 9 và `docs/05` mục 7): nhóm bạn, lời mời trận, giải đấu, đổi điểm thưởng (cố ý chưa làm, xem `docs/01` hàng 28); VNPay/MoMo; driver object storage; Docker; triển khai Vercel/Neon thật; SMTP thật; **gọi API Anthropic thật**; trình đọc màn hình thật; tải lớn.
 - Tăng cường bảo mật còn lại: CSP dùng nonce (bỏ `script-src 'unsafe-inline'`); `npm audit` còn 3 mục mức cao trong chuỗi `prisma → @prisma/config → effect` (ReDoS, chỉ công cụ build/migrate) — theo dõi bản vá Prisma.
 - Dev DB `smartbadminton` còn seed cũ (đánh giá có ngày ở tương lai, chưa phân loại chủ đề): chạy `npm run db:seed -- --reset` nếu muốn dữ liệu mới.
 
@@ -108,6 +108,19 @@ Dev DB `smartbadminton` (role `sbb`/`sbb_dev_password`); tài khoản demo `admi
 - **Không chạy lệnh nặng (build, vitest) song song với e2e** → timeout giả. Luôn `pkill -f next-server` trước khi build/e2e mới.
 - **Tạo migration bằng `migrate dev` đổi tên chỉ mục riêng phần** → viết `CREATE INDEX` tường minh; kiểm bằng `migrate diff` (không lệch).
 - Script khôi phục: `pg_restore --exit-on-error` vào DB đã có dữ liệu dừng ở lỗi đầu tiên (`type ... already exists`) → không nhân đôi dòng; muốn ghi đè phải đặt `CONFIRM_OVERWRITE=yes`. SQL cấp quyền admin trong tài liệu phải có `ON CONFLICT DO NOTHING` (đã từng lỗi khi người dùng đã có vai trò).
+
+### Hạn mức chi tiêu AI (sau GĐ12)
+- `src/server/ai/budget.ts`: bộ đếm toàn hệ thống theo ngày giờ VN (`ai:global:<ngày>` trong bảng `rate_limits`), `AI_DAILY_MESSAGE_CAP` mặc định 200, `0` = tắt khẩn cấp, giá trị sai → mặc định (không bao giờ thành vô hạn), lỗi DB → đóng an toàn. Áp cho cả trợ lý khách (`askAssistant`) và hỏi nhanh số liệu quản trị (`askAdmin`); chế độ demo không tiêu hạn mức. `aiEnabled()` trả false khi cap = 0.
+- `toolLoop` cộng dồn token thật (`usage`) → dòng nhật ký `[ai-usage] who= model= steps= in= out= est_usd=`; bảng giá Opus/Sonnet/Haiku 5.5 trong `budget.ts` (mô hình lạ → `n/a`, không đoán).
+- Test: `tests/integration/ai-budget.test.ts` (36 ca, 10/10 đột biến bị bắt), `tests/integration/ai-wire.test.ts` (8 ca: SDK THẬT → máy chủ HTTP giả; **phát hiện** SDK 1.16 gửi `Authorization: Bearer` và `anthropic-version: 2026-10-21`, không phải `x-api-key` — test ban đầu giả định sai, mã không sai).
+- `npm run test:live-ai` (`vitest.live.config.ts`, `tests/live/assistant.live.ts`): chỉ chạy khi `LIVE_AI=1` + khóa; ≤ 6 lượt, dừng khi vượt `LIVE_AI_MAX_USD` (0,50), in tóm tắt token/chi phí. Đã chạy khô bằng "mô hình giả" cục bộ (xác nhận cơ chế chốt chi phí/tóm tắt) — **chưa chạy với khóa thật**: cần `ANTHROPIC_API_KEY` và Spend limit do chủ dự án đặt ở Anthropic Console.
+- Bài học: ô tick đặt định kỳ từng có nhãn chứa chữ "mã khuyến mãi" → `getByLabel("Mã khuyến mãi")` của e2e cũ khớp 2 phần tử (strict mode). Sửa: nhãn chỉ là tiêu đề ngắn, phần giải thích đi qua `aria-describedby` (tốt cho trình đọc màn hình hơn).
+
+### Diễn tập go-live (sau GĐ12) — KHÔNG phải triển khai thật
+- **Vercel/Neon chưa được triển khai**: yêu cầu token Vercel bị người dùng từ chối nên dừng, không xin thêm khóa Neon (không có điểm đến). Không tạo tài nguyên nào ở dịch vụ ngoài.
+- Đã diễn tập cục bộ ở chế độ production trên DB trống (migrate only, không seed): health/headers/cron-auth/quản trị viên đầu tiên/7 trang quản trị đều đạt — chi tiết ở docs/05 mục 3b, kèm danh sách phần CHƯA kiểm (build Vercel, pooler Neon, cron `*/5` bị Hobby từ chối, bucket/SMTP thật).
+- Phát hiện cấu hình sai không bị chặn khi khởi động → thêm `src/lib/prod-env.ts` + `npm run check:env` (`tests/unit/prod-env.test.ts`, 30 ca, 11/11 đột biến bị bắt).
+- Khóa Claude API **không thể** lưu dưới dạng "Network secret" (hệ thống từ chối cho host của Anthropic) → người dùng phải tự thêm `ANTHROPIC_API_KEY` làm biến môi trường của môi trường `batmintonTL` rồi mở phiên mới; nên đặt Spend limit ở Console trước.
 
 ### Lưu trữ
 Mã nguồn nằm ở `/home/user/smart-badminton` trong container đám mây (tạm thời, bị thu hồi sau thời gian không hoạt động). **Chưa có repo git/remote nào** nên chưa có bản sao bền vững. Cần `git init` + commit + push lên một repo GitHub (hoặc tải thư mục về) trước khi container bị thu hồi.

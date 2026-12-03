@@ -132,4 +132,4 @@ flowchart LR
 - **Truy cập**: quét tự động axe-core (WCAG 2.1 A/AA) 22 trang × sáng/tối — hiện 0 vi phạm sau khi sửa: nhãn truy cập phải chứa chữ hiển thị (logo, nút ngôn ngữ, menu người dùng, ô khung giờ), `aria-current` thay `aria-pressed` cho liên kết, bỏ `opacity-75` làm chữ thiếu tương phản. **Quét tự động không thay được kiểm tra bằng trình đọc màn hình thật — chưa làm.**
 - **Trạng thái chờ**: `loading.tsx` chỉ ở 3 trang báo cáo nặng (`/owner/reports`, `/admin/reports`, `/owner/insights`); đặt ở trang công khai làm `notFound()` trả HTTP 200 (soft-404).
 - **Gắn nhãn trung thực**: chế độ demo AI (“Chế độ demo — không dùng AI”), cổng thanh toán giả lập, gợi ý/dự báo theo quy tắc đều có nhãn trên giao diện.
-- **Chưa làm**: giao diện cho banner trang chủ, đặt định kỳ, đổi giờ, nhóm bạn, giải đấu (xem `docs/01` mục 9).
+- **Chưa làm**: giao diện cho nhóm bạn, giải đấu, đổi điểm thưởng (xem `docs/01` mục 9).

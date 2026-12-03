@@ -53,6 +53,8 @@ Khi dev có thể gọi tay: `curl -H "Authorization: Bearer $CRON_SECRET" local
 ```bash
 npm run typecheck
 npm test                       # đơn vị + tích hợp trên PostgreSQL thật (DB *_test, từ chối chạy trên DB khác)
+npm run check:env             # kiểm biến môi trường production trước khi triển khai (thoát 1 nếu có lỗi; không in bí mật)
+npm run test:live-ai           # (tùy chọn, TỐN TIỀN) thử trợ lý với API thật; chỉ chạy khi LIVE_AI=1 + ANTHROPIC_API_KEY — xem docs/05 mục 4b
 npm run test:db                # 48 ca vi phạm ràng buộc ở tầng SQL (chống đặt trùng, cô lập chủ sân, tiền, nhật ký bất biến…)
 npm run build && npm run test:e2e   # Playwright (Chromium) trên bản build thật + DB *_e2e được seed lại mỗi lần
 ```
@@ -89,12 +91,15 @@ Bí mật chỉ nằm ở server; chỉ biến có tiền tố `NEXT_PUBLIC_` m�
 | Phí nền tảng | Ghi nhận trên đơn hoàn thành theo tỷ lệ đã chốt khi đặt; **chưa có luồng thu phí** |
 | Biên lai | “Biên lai đặt sân”, **không phải hóa đơn điện tử** theo quy định thuế |
 | Email | Mặc định ghi vào `email_outbox` (**không gửi thật**; xem tại `/admin/emails`). Đặt `EMAIL_DRIVER=smtp` + `SMTP_*` để gửi thật (đường SMTP chưa kiểm chứng với máy chủ thật) |
-| Trợ lý AI | Không có `ANTHROPIC_API_KEY` → **chế độ demo theo quy tắc** (tra dữ liệu thật, ghi rõ trên giao diện). Có khóa → Claude + công cụ tra cứu chỉ-đọc; **chưa được gọi thử với API thật** trong môi trường phát triển (đã kiểm bằng client giả). Trợ lý không có công cụ đặt/hủy/thanh toán |
+| Trợ lý AI | Không có `ANTHROPIC_API_KEY` → **chế độ demo theo quy tắc** (tra dữ liệu thật, ghi rõ trên giao diện). Có khóa → Claude + công cụ tra cứu chỉ-đọc, **không có công cụ đặt/hủy/thanh toán**. Chi phí có 3 lớp chặn: giới hạn theo người dùng/IP, **hạn mức toàn hệ thống theo ngày `AI_DAILY_MESSAGE_CAP`** (mặc định 200; `0` = tắt khẩn cấp; lỗi đọc bộ đếm → đóng an toàn) và Spend limit ở Anthropic Console (bạn tự đặt). Mỗi lượt ghi dòng `[ai-usage]` (token + ước tính USD). **Chưa được gọi với API thật** — đã kiểm bằng client giả và bằng SDK thật tới máy chủ giả; bộ chạy thử có chốt chi phí sẵn ở `npm run test:live-ai` (docs/05 mục 4b) |
 | Phân loại đánh giá/phiếu, “cảnh báo bất thường”, dự báo & gợi ý giá | **Quy tắc/thống kê mô tả**, không phải mô hình học máy; giao diện ghi rõ giả định |
-| Lưu ảnh | `local` chỉ cho dev/máy có đĩa bền. **Vercel cần object storage** (chưa có driver S3/Blob — xem tài liệu triển khai) |
+| Lưu ảnh | `local` chỉ cho dev/máy có đĩa bền. Có driver **`s3`** (S3/R2/Supabase/MinIO) cho Vercel — **đã test với máy chủ S3 giả có kiểm chữ ký SigV4, CHƯA thử với bucket thật** (xem `docs/05` mục 4) |
 | Bản đồ | Tile OpenStreetMap công cộng (có giới hạn sử dụng; production nên dùng nhà cung cấp tile riêng) |
 | Đăng nhập mạng xã hội, OTP SMS, thông báo đẩy | **Chưa có** — cần dịch vụ ngoài |
-| Đặt định kỳ hàng tuần, yêu cầu đổi giờ, nhóm bạn, lời mời trận, giải đấu, banner trang chủ, đổi điểm thưởng | **Chưa làm** (một số bảng đã có trong DB nhưng chưa có giao diện/mã). Điểm thưởng mới chỉ *tích* khi hoàn thành đơn. Chi tiết: `docs/01` mục 9 |
+| Đặt định kỳ hàng tuần | **Có** (2–12 tuần, cùng sân/giờ): mỗi buổi là một đơn riêng, buổi đã có người đặt bị bỏ qua và nêu lý do; chỉ cho cơ sở duyệt tự động, không bắt trả trước, trả tại sân/chuyển khoản; không áp mã khuyến mãi/dịch vụ thêm; hủy được từng buổi hoặc cả chuỗi (hoàn tiền theo chính sách từng buổi). Giới hạn: 5 lần tạo/ngày, 5 chuỗi còn buổi/khách |
+| Đổi giờ | **Có** (khách tự đổi, không cần chủ sân duyệt): đơn đã xác nhận, cùng cơ sở, giữ nguyên thời lượng, đổi sân/giờ/ngày; hoán đổi nguyên tử (khung giờ mới bị giành mất thì đơn giữ nguyên chỗ cũ). Chỉ đổi được trong thời hạn hủy hoàn 100%; tối đa 2 lần/đơn; không đổi đơn có mã khuyến mãi; đơn đã trả đủ chỉ đổi sang khung giờ **cùng giá** (không thu/hoàn thêm) |
+| Banner trang chủ | **Có**: quản trị tạo/sửa/xóa ở `/admin/content?tab=banners` (ảnh tải lên qua driver lưu trữ, khoảng ngày hiển thị, thứ tự, bật/tắt); trang chủ hiển thị tối đa 4 banner đang hiệu lực. Liên kết chỉ nhận đường dẫn nội bộ hoặc `https://`; ảnh chỉ của chính site (CSP) |
+| Nhóm bạn, lời mời trận, giải đấu, **đổi điểm thưởng** | **Chưa làm** (một số bảng đã có trong DB nhưng chưa có giao diện/mã). Điểm thưởng mới chỉ *tích* khi hoàn thành đơn. **Đổi điểm cố ý chưa làm**: chưa quyết được ai chịu chi phí giảm giá (chủ sân hay nền tảng) và hệ thống chưa có luồng đối soát, nên làm sẽ lấy tiền của chủ sân ngầm. Chi tiết: `docs/01` mục 9 |
 | Dữ liệu cơ sở/chủ sân/SĐT/tài khoản ngân hàng mẫu | **Hư cấu** |
 
 ## Bảo mật (tóm tắt)

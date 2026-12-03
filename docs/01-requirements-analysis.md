@@ -65,6 +65,7 @@ Mỗi quy tắc được đánh mã để test và code tham chiếu lại (`BR-
 - **BR-18** Thanh toán online về **muộn** sau khi đơn đã `EXPIRED`: nếu khung giờ còn trống thì tái giữ và xác nhận; nếu đã có người khác → tạo `Refund` tự động và báo admin. Không bao giờ để khách mất tiền mà không có đơn.
 - **BR-19** Mọi lời gọi webhook/callback thanh toán phải **idempotent** (cùng `provider_txn_ref` xử lý nhiều lần chỉ có hiệu lực một lần) và xác thực chữ ký (provider thật) hoặc token (demo).
 - **BR-20** Biên lai/hóa đơn trong hệ thống là **"Biên lai đặt sân"**, *không phải hóa đơn điện tử hợp lệ theo quy định thuế* (cần nhà cung cấp HĐĐT — xem mục dịch vụ ngoài).
+- **BR-21** (đổi giờ) Khách đổi MỘT đơn `CONFIRMED` sang sân/giờ/ngày khác của **cùng cơ sở**, **giữ nguyên thời lượng**. Điều kiện: còn trong thời hạn mà hủy được hoàn 100% (dùng chính `computeRefund`, nên đổi giờ không bao giờ rẻ hơn hủy–đặt lại); đơn không áp mã khuyến mãi; không có giao dịch thanh toán đang chờ/xác minh; tối đa 2 lần/đơn (đếm từ `audit_logs` bất biến) và 10 lần/khách/ngày. Tiền: đơn **chưa trả** → giá mới thay giá cũ (dịch vụ thêm giữ nguyên); đơn **đã trả đủ** → chỉ đổi sang khung giờ **cùng giá** (hệ thống không có luồng thu thêm/hoàn một phần nên không tạo khoản ngầm). Nguyên tử: một giao dịch DB khóa dòng đơn, sửa chi tiết đơn rồi `UPDATE` dòng sổ `time_slots`; EXCLUDE là hàng rào cuối — khung giờ mới vừa bị người khác lấy thì hoàn tác và đơn giữ chỗ cũ.
 
 ### Tài khoản, chủ sân, nội dung
 - **BR-21** Chủ sân đăng ký → `owner_profile.verification_status = PENDING`; **chưa** publish được cơ sở ra công khai cho đến khi admin duyệt (kèm lý do nếu từ chối).
@@ -284,17 +285,17 @@ Mọi mục **P0** đã được hiện thực và có test. Các mục dưới 
 | # (mục 6) | Chức năng | Hiện trạng |
 |---|---|---|
 | 3, 4 | Đăng nhập MXH, OTP SĐT | **Chưa làm** (cần dịch vụ ngoài). SĐT không được xác minh |
-| 19 | Đặt định kỳ hàng tuần | **Chưa làm.** Bảng `booking_series` có trong DB nhưng không có mã nào dùng |
-| 20 | Yêu cầu đổi giờ | **Chưa làm.** Muốn đổi giờ: hủy rồi đặt lại (theo chính sách hủy) |
+| 19 | Đặt định kỳ hàng tuần | **Đã làm** (`src/server/services/series.ts`). 2–12 tuần; mỗi buổi đi qua đúng `placeBooking` (EXCLUDE chống trùng, BR-03/05) trong giao dịch riêng nên một buổi bị tranh mất không làm hỏng các buổi khác; buổi trùng/ngoài thời hạn/ngày đóng cửa bị **bỏ qua kèm lý do** (không tạo gì), không buổi nào đặt được thì báo lỗi và không để lại chuỗi rỗng. Chỉ cơ sở duyệt tự động, không bắt trả trước; khách không bị luật vắng mặt (BR-15); trả tại sân/chuyển khoản; không mã khuyến mãi/dịch vụ thêm/cổng giả lập. Giới hạn 5 lần tạo/24h và 5 chuỗi còn buổi/khách. Hủy từng buổi hoặc cả chuỗi (hoàn theo chính sách từng buổi, thông báo gom một tin). 26 test tích hợp + 3 e2e |
+| 20 | Yêu cầu đổi giờ | **Đã làm** (`src/server/services/reschedule.ts`, BR-21 ở mục 3) — khách tự đổi, **không** có luồng chủ sân duyệt/đề xuất lại. 25 test tích hợp (kể cả đồng thời) + e2e + axe |
 | 24 | VNPay / MoMo thật | **Chưa tích hợp.** Chỉ có chuyển khoản (chủ sân xác nhận thủ công), thanh toán tại sân và cổng **GIẢ LẬP** (gắn nhãn, tắt bằng `PAYMENT_DEMO_ENABLED=false`) |
-| 28 | Điểm thưởng | **Chỉ tích điểm** khi đơn hoàn thành (idempotent, có sổ `loyalty_transactions`, khách xem ở `/account/promotions`). **Chưa có đổi điểm** |
+| 28 | Điểm thưởng | **Chỉ tích điểm** khi đơn hoàn thành (idempotent, có sổ `loyalty_transactions`, khách xem ở `/account/promotions`). **Chưa có đổi điểm — cố ý**: giảm giá bằng điểm làm giảm số tiền chủ sân thu được, mà hệ thống chưa có luồng đối soát/bù từ nền tảng; cần chốt ai chịu chi phí (và tỷ lệ quy đổi) trước khi làm |
 | 38 | Dự báo / gợi ý giá | Là **thống kê** (trung bình 8 tuần cùng thứ/giờ; gợi ý +10% giờ ≥85% lấp đầy, −15% giờ ≤20%) — không phải mô hình học máy, không ước lượng độ co giãn cầu. Giao diện ghi rõ |
 | 39 | Tóm tắt đánh giá, phân loại phiếu | **Quy tắc từ khóa** (`src/lib/classify.ts`), không phải LLM, ngay cả khi có khóa API. Chỉ là gợi ý cho người xử lý |
 | 41 | Trận đấu | Có công khai/riêng tư (riêng tư = chỉ ai có liên kết), tham gia/rời, khóa chống vượt sĩ số. **Chưa có lời mời trực tiếp** |
 | 42 | Nhóm bạn | **Chưa làm** — bảng `player_groups` chỉ được seed, không có giao diện |
 | 43 | Giải đấu | **Chưa làm** (bảng `tournaments` có trong ERD) |
-| 45 | CMS banner | **Chưa có giao diện**; bảng `banners` được seed nhưng trang chủ không hiển thị. Trang tĩnh + FAQ quản trị được ở `/admin/content` |
+| 45 | CMS banner | **Đã làm** (`src/server/services/banners.ts`): quản trị ADMIN tạo/sửa/xóa ở `/admin/content?tab=banners` (hỗ trợ viên chỉ xem); ảnh tải lên (scope `banners`, tự dọn khi thay/xóa), khoảng ngày theo giờ VN (kết thúc tính cả ngày), thứ tự, bật/tắt, tối đa 30 banner, mọi thay đổi vào nhật ký. Trang chủ hiển thị tối đa 4 banner hiệu lực. Liên kết chỉ nhận `/đường-dẫn` hoặc `https://` (chặn `javascript:`, `//host`, `http:`); ảnh chỉ `/uploads` hoặc `/seed` (CSP `img-src 'self'`). Trang tĩnh + FAQ quản trị được ở `/admin/content` |
 | 37, 40 | Chatbot AI, hỏi số liệu NL | Có, nhưng **chưa từng gọi API Anthropic thật** (chỉ client giả). Không khóa → chế độ demo (quy tắc + truy vấn thật). Không có công cụ đặt/hủy/thanh toán |
 | 50 | Backup/restore | Script `scripts/backup.sh`/`restore.sh` đã chạy thử cục bộ (xem `docs/05`); production nên dùng sao lưu của nhà cung cấp DB |
-| — | Lưu trữ ảnh production | **Chỉ có driver `local`**; cần viết driver object storage trước khi cho tải ảnh trên Vercel |
+| — | Lưu trữ ảnh production | Có driver `local` (dev) và **`s3`** (S3/R2/Supabase/MinIO). `s3` đã test với máy chủ S3 giả có kiểm chữ ký SigV4; **chưa thử với bucket thật** (xem `docs/05` mục 4) |
 | 48 | Tiếng Anh | Khung i18n + phần giao diện lõi; nhiều trang quản trị vẫn chỉ có tiếng Việt |
