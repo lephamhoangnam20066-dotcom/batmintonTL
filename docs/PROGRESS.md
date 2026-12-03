@@ -4,7 +4,9 @@ Cập nhật lần cuối: 2026-12-03 (sau GĐ12 + các việc bổ sung, gồm 
 
 ## TRẠNG THÁI TOÀN DỰ ÁN (2026-12-03) — ĐỌC ĐẦU TIÊN
 
-**Mã nguồn:** GitHub `lephamhoangnam20066-dotcom/batmintonTL`. Nhánh làm việc `feat/series-reschedule-banners-storage-ai-budget`, được gộp vào `main` qua PR #1 (xem lịch sử git để biết commit gộp). Mọi hạng mục ở nhóm ✅ bên dưới đều nằm trên `main` sau khi gộp.
+**Mã nguồn:** GitHub `lephamhoangnam20066-dotcom/batmintonTL`. **Mọi việc đã nằm trên `main`** (PR #1 gộp toàn bộ tính năng, PR #2 sửa seed — `main` ở `4e43272` khi ghi mục này). Nhánh tính năng cũ `feat/series-reschedule-banners-storage-ai-budget` đã gộp xong, không cần dùng lại; việc mới nên tạo nhánh mới từ `main`.
+
+**Mức hoàn thiện (ước lượng của người làm, không phải số đo):** ~95% phần phần mềm tự làm được (đủ tính năng trong phạm vi thiết kế, có test); ~80% nếu tính cả việc chạy thật ngoài máy phát triển (AI thật, triển khai, cổng thanh toán/SMTP/S3 thật).
 
 **Kiểm chứng gần nhất (trên cùng một bản mã):** `tsc --noEmit` sạch · **`eslint .` 0 lỗi / 0 cảnh báo** · **761/761** test đơn vị + tích hợp (41 file) · 48/48 ca ràng buộc SQL · **e2e 72/72 (15 file)** (chạy một mình trên bản build mới) · `next build` thành công · diễn tập production cục bộ (chạy ở `62ef73b`, trước các tính năng nhóm bạn/giải đấu).
 
@@ -57,10 +59,19 @@ Phân tích · kiến trúc · DB (EXCLUDE chống đặt trùng) · auth/RBAC/r
 2. **Triển khai Vercel + Neon thật:** cần token Vercel/Neon (đã bị từ chối một lần — không xin lại), hoặc tự làm theo `docs/05` + `npm run check:env`. Lưu ý gói Hobby có thể từ chối cron `*/5` trong `vercel.json`.
 3. **Không còn quyết định treo.** Đã chốt: gộp PR vào `main`; nền tảng chịu chi phí mã PLATFORM/đổi điểm (chỉ ghi nhận trong báo cáo); lệ phí giải đấu là mô phỏng. Muốn thu lệ phí thật thì phải tích hợp VNPay/MoMo thật (cùng mục “Chưa làm”).
 
+### Việc nên làm tiếp (theo thứ tự ưu tiên)
+1. **Chạy trợ lý AI với khóa thật** (cần bạn thêm `ANTHROPIC_API_KEY`, xem mục ⛔) — đây là phần duy nhất của AI chưa được kiểm chứng ngoài client giả.
+2. **Triển khai Vercel + Neon** theo `docs/05` + `npm run check:env` (cần token của bạn) rồi chạy lại e2e/diễn tập trên môi trường thật.
+3. Tích hợp thật khi có tài khoản: VNPay/MoMo, SMTP, bucket S3; sau đó mới cân nhắc đăng nhập MXH, OTP SMS, thông báo đẩy, hóa đơn điện tử hợp lệ.
+4. Nợ kỹ thuật còn lại: CSP theo nonce (bỏ `unsafe-inline`), 3 mục `npm audit` mức cao trong chuỗi Prisma, thử trình đọc màn hình thật, thử tải lớn hơn ~5.000 đơn, tiếng Anh cho trang quản trị, Dockerfile (chỉ thêm khi build thử được).
+5. Mở rộng giải đấu nếu cần: vòng tròn/bảng đấu, tranh hạng ba, xếp hạt giống theo trình độ, lịch giờ/sân cho từng trận, đội liên kết tài khoản đồng đội.
+
+**Mẹo khi tiếp tục:** xem ảnh trang thật bằng cách `npx next start -p 3100` rồi chụp bằng Playwright (tài khoản mẫu `admin@sbb.demo`, `owner1@sbb.demo`, `customer1@sbb.demo`, mật khẩu `Demo@12345`; chạy `npm run db:seed -- --reset` nếu DB dev chưa có dữ liệu mới). Ảnh chụp tạm không đưa vào repo.
+
 ### Cách tiếp tục
 ```bash
 service postgresql start                       # nếu container vừa khởi động lại
-cd /home/user/smart-badminton && git checkout feat/series-reschedule-banners-storage-ai-budget
+cd /home/user/smart-badminton && git checkout main && git pull
 npx tsc --noEmit && PGPASSWORD=sbb_dev_password npx vitest run tests/unit tests/integration   # 761 test
 pkill -f next-server; rm -rf .next && npx next build                                          # BẮT BUỘC build mới trước e2e
 PGPASSWORD=sbb_dev_password npx vitest run --config vitest.e2e.config.ts                       # e2e — CHẠY MỘT MÌNH
